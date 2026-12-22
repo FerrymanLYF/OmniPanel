@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterator, Protocol
 
 from app.modules.xiuxian.models.xiuxian import (
+    Combat,
     Dialogue,
     InventoryEntry,
     Item,
@@ -148,6 +149,19 @@ CREATE TABLE IF NOT EXISTS breakthrough_log (
     golden_finger TEXT,
     created_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS combats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL,
+    npc_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    player_hp INTEGER NOT NULL DEFAULT 0,
+    npc_hp INTEGER NOT NULL DEFAULT 0,
+    round INTEGER NOT NULL DEFAULT 1,
+    log TEXT NOT NULL DEFAULT '[]',
+    seed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -156,6 +170,14 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("players", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "spirit_stones", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "cultivation", "INTEGER NOT NULL DEFAULT 0"),
+    ("npcs", "hp", "INTEGER NOT NULL DEFAULT 100"),
+    ("npcs", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
+    ("npcs", "attack", "INTEGER NOT NULL DEFAULT 10"),
+    ("npcs", "defense", "INTEGER NOT NULL DEFAULT 3"),
+    ("npcs", "status", "TEXT NOT NULL DEFAULT 'alive'"),
+    ("npcs", "died_tick", "INTEGER NOT NULL DEFAULT 0"),
+    ("npcs", "killer_type", "TEXT NOT NULL DEFAULT ''"),
+    ("npcs", "killer_id", "TEXT"),
 )
 
 DEFAULT_TICK_SEQ = "0"
@@ -213,6 +235,12 @@ class XiuxianRepository(Protocol):
     def list_breakthrough_records(
         self, player_id: str, limit: int = 10
     ) -> list[dict]: ...
+    def save_combat(self, combat: Combat) -> Combat: ...
+    def get_combat(self, combat_id: int) -> Combat | None: ...
+    def get_active_combat(self, player_id: str) -> Combat | None: ...
+    def list_combat_history(
+        self, player_id: str, limit: int = 10
+    ) -> list[Combat]: ...
     def list_events(
         self,
         since: int = 0,
@@ -391,9 +419,11 @@ class SqliteXiuxianRepository:
                 """
                 INSERT INTO npcs (
                     id, name, role, x, y, current_goal, personality, last_dialogue,
-                    anchor_type, last_materialized_at, parents, sect
+                    anchor_type, last_materialized_at, parents, sect,
+                    hp, max_hp, attack, defense, status, died_tick,
+                    killer_type, killer_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     role = excluded.role,
@@ -405,7 +435,15 @@ class SqliteXiuxianRepository:
                     anchor_type = excluded.anchor_type,
                     last_materialized_at = excluded.last_materialized_at,
                     parents = excluded.parents,
-                    sect = excluded.sect
+                    sect = excluded.sect,
+                    hp = excluded.hp,
+                    max_hp = excluded.max_hp,
+                    attack = excluded.attack,
+                    defense = excluded.defense,
+                    status = excluded.status,
+                    died_tick = excluded.died_tick,
+                    killer_type = excluded.killer_type,
+                    killer_id = excluded.killer_id
                 """,
                 (
                     npc.id,
@@ -420,6 +458,14 @@ class SqliteXiuxianRepository:
                     npc.last_materialized_at,
                     npc.parents,
                     npc.sect,
+                    npc.hp,
+                    npc.max_hp,
+                    npc.attack,
+                    npc.defense,
+                    npc.status,
+                    npc.died_tick,
+                    npc.killer_type,
+                    npc.killer_id,
                 ),
             )
 
@@ -833,6 +879,87 @@ class SqliteXiuxianRepository:
             for row in rows
         ]
 
+    # ------------------------------------------------------------------ 战斗
+    def save_combat(self, combat: Combat) -> Combat:
+        """新增或更新战斗实例；log 以 JSON 落库，供回放与审计。"""
+        updated_at = _now()
+        payload = json.dumps(combat.log, ensure_ascii=False)
+        with self._cursor() as connection:
+            if combat.id is None:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO combats (
+                        player_id, npc_id, status, player_hp, npc_hp, round,
+                        log, seed, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        combat.player_id,
+                        combat.npc_id,
+                        combat.status,
+                        combat.player_hp,
+                        combat.npc_hp,
+                        combat.round,
+                        payload,
+                        combat.seed,
+                        combat.created_at or updated_at,
+                        updated_at,
+                    ),
+                )
+                combat_id = cursor.lastrowid
+            else:
+                connection.execute(
+                    """
+                    UPDATE combats SET
+                        status = ?, player_hp = ?, npc_hp = ?, round = ?,
+                        log = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        combat.status,
+                        combat.player_hp,
+                        combat.npc_hp,
+                        combat.round,
+                        payload,
+                        updated_at,
+                        combat.id,
+                    ),
+                )
+                combat_id = combat.id
+        return combat.model_copy(update={"id": combat_id, "updated_at": updated_at})
+
+    def get_combat(self, combat_id: int) -> Combat | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM combats WHERE id = ?", (combat_id,)
+            ).fetchone()
+        return self._row_to_combat(row) if row else None
+
+    def get_active_combat(self, player_id: str) -> Combat | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM combats
+                WHERE player_id = ? AND status = 'active'
+                ORDER BY id DESC LIMIT 1
+                """,
+                (player_id,),
+            ).fetchone()
+        return self._row_to_combat(row) if row else None
+
+    def list_combat_history(self, player_id: str, limit: int = 10) -> list[Combat]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM combats
+                WHERE player_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (player_id, limit),
+            ).fetchall()
+        return [self._row_to_combat(row) for row in rows]
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -961,6 +1088,22 @@ class SqliteXiuxianRepository:
         )
 
     @staticmethod
+    def _row_to_combat(row: sqlite3.Row) -> Combat:
+        return Combat(
+            id=row["id"],
+            player_id=row["player_id"],
+            npc_id=row["npc_id"],
+            status=row["status"],
+            player_hp=row["player_hp"],
+            npc_hp=row["npc_hp"],
+            round=row["round"],
+            log=json.loads(row["log"]),
+            seed=row["seed"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    @staticmethod
     def _row_to_quest(row: sqlite3.Row) -> Quest:
         return Quest(
             id=row["id"],
@@ -1019,4 +1162,12 @@ class SqliteXiuxianRepository:
             last_materialized_at=row["last_materialized_at"],
             parents=row["parents"],
             sect=row["sect"],
+            hp=row["hp"],
+            max_hp=row["max_hp"],
+            attack=row["attack"],
+            defense=row["defense"],
+            status=row["status"],
+            died_tick=row["died_tick"],
+            killer_type=row["killer_type"],
+            killer_id=row["killer_id"],
         )

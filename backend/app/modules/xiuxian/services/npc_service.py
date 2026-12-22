@@ -31,6 +31,26 @@ class NpcService:
         if self.repository.get_player(seed.id) is None:
             self.repository.save_player(seed)
 
+    def sync_stats(self) -> int:
+        """把内容里的生命与战斗属性同步到已存在 NPC。
+
+        只覆盖 max_hp/attack/defense，保留运行时 hp、位置、目标与死亡状态，
+        避免内容调整把已死亡 NPC 复活或把残血 NPC 补满。
+        """
+        updated = 0
+        for entry in load_npcs():
+            npc = self.repository.get_npc(entry["id"])
+            if npc is None:
+                continue
+            max_hp = int(entry.get("max_hp", npc.max_hp))
+            npc.max_hp = max_hp
+            npc.hp = min(npc.hp, max_hp)
+            npc.attack = int(entry.get("attack", npc.attack))
+            npc.defense = int(entry.get("defense", npc.defense))
+            self.repository.save_npc(npc)
+            updated += 1
+        return updated
+
     def list_npcs(self) -> list[Npc]:
         return self.repository.list_npcs()
 

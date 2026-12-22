@@ -203,6 +203,16 @@ def load_npcs() -> list[dict]:
         if npc_id in seen:
             raise ContentConfigError(f"内容配置 npcs.json NPC id 重复：{npc_id}")
         seen.add(npc_id)
+
+        max_hp = entry.get("max_hp")
+        hp = entry.get("hp")
+        for field in ("hp", "max_hp", "attack", "defense"):
+            if field in entry:
+                _require_int(entry, field, "npcs.json", index, minimum=0)
+        if max_hp is not None and hp is not None and hp > max_hp:
+            raise ContentConfigError(
+                f"内容配置 npcs.json {npc_id} 的 hp 不得大于 max_hp"
+            )
     return entries
 
 

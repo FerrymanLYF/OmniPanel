@@ -327,6 +327,40 @@ class CultivateRequestDTO(BaseModel):
     player_id: str
 
 
+class CombatViewDTO(BaseModel):
+    """战斗投影：结构化 log 与叙事文本分离，seed 可用于复算整场战斗。"""
+
+    combat_id: int | None = None
+    player_id: str
+    npc_id: str
+    npc_name: str = ""
+    status: str = "active"
+    round: int = 1
+    player_hp: int = 0
+    player_max_hp: int = 0
+    npc_hp: int = 0
+    npc_max_hp: int = 0
+    seed: int = 0
+    log: list[dict] = Field(default_factory=list)
+    narrative: list[str] = Field(default_factory=list)
+    finished: bool = False
+
+
+class CombatStatusDTO(BaseModel):
+    player_id: str
+    combat: CombatViewDTO | None = None
+
+
+class CombatStartRequestDTO(BaseModel):
+    player_id: str
+    npc_id: str
+
+
+class CombatActionRequestDTO(BaseModel):
+    player_id: str
+    action: Literal["attack", "defend", "flee"]
+
+
 class PanelProjectionDTO(BaseModel):
     player_id: str
     name: str

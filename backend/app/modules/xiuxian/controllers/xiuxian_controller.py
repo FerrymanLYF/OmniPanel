@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.container import (
+    get_combat_service,
     get_cultivation_service,
     get_inventory_service,
     get_move_service,
@@ -23,6 +24,10 @@ from app.core.container import (
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
     BreakthroughResultDTO,
+    CombatActionRequestDTO,
+    CombatStartRequestDTO,
+    CombatStatusDTO,
+    CombatViewDTO,
     CultivateRequestDTO,
     CultivationViewDTO,
     DialogueDTO,
@@ -49,6 +54,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     TradeResultDTO,
     XiuxianModuleStatusDTO,
 )
+from app.modules.xiuxian.services.combat_service import CombatError, CombatService
 from app.modules.xiuxian.services.cultivation_service import (
     CultivationError,
     CultivationService,
@@ -423,6 +429,57 @@ def breakthrough(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return BreakthroughResultDTO(**result)
+
+
+@mvp_router.get(
+    "/combat/{player_id}",
+    response_model=CombatStatusDTO,
+    summary="读取当前战斗（结构化战报与叙事文本分离）",
+)
+def get_combat(
+    player_id: str,
+    service: CombatService = Depends(get_combat_service),
+) -> CombatStatusDTO:
+    state = service.current(player_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return CombatStatusDTO(**state)
+
+
+@mvp_router.post(
+    "/combat/start",
+    response_model=CombatViewDTO,
+    summary="开始战斗（随机种子落库，可复算整场战斗）",
+)
+def start_combat(
+    payload: CombatStartRequestDTO,
+    service: CombatService = Depends(get_combat_service),
+) -> CombatViewDTO:
+    try:
+        result = service.start(payload.player_id, payload.npc_id)
+    except CombatError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return CombatViewDTO(**result)
+
+
+@mvp_router.post(
+    "/combat/action",
+    response_model=CombatViewDTO,
+    summary="执行战斗回合（攻击/防守/脱身，数值全部后端结算）",
+)
+def act_combat(
+    payload: CombatActionRequestDTO,
+    service: CombatService = Depends(get_combat_service),
+) -> CombatViewDTO:
+    try:
+        result = service.act(payload.player_id, payload.action)
+    except CombatError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return CombatViewDTO(**result)
 
 
 @mvp_router.get(

@@ -8,6 +8,7 @@ from app.core.config import Settings, load_settings
 from app.modules.panel.repositories.panel_repository import JsonPanelRepository
 from app.modules.panel.services.panel_service import PanelService
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
+from app.modules.xiuxian.services.combat_service import CombatService
 from app.modules.xiuxian.services.cultivation_service import CultivationService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inventory_service import InventoryService
@@ -43,6 +44,7 @@ def get_xiuxian_repository() -> SqliteXiuxianRepository:
 def get_npc_service() -> NpcService:
     service = NpcService(get_xiuxian_repository())
     service.ensure_seed()
+    service.sync_stats()
     return service
 
 
@@ -114,6 +116,11 @@ def get_tick_service() -> TickService:
 @lru_cache(maxsize=1)
 def get_cultivation_service() -> CultivationService:
     return CultivationService(get_xiuxian_repository(), get_event_service())
+
+
+@lru_cache(maxsize=1)
+def get_combat_service() -> CombatService:
+    return CombatService(get_xiuxian_repository(), get_event_service())
 
 
 @lru_cache(maxsize=1)

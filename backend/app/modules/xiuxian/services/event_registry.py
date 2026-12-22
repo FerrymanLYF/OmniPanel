@@ -97,6 +97,26 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "突破成功时觉醒金手指",
         "scope": "private",
     },
+    "combat_start": {
+        "version": 1,
+        "description": "战斗开始",
+        "scope": "private",
+    },
+    "combat_end": {
+        "version": 1,
+        "description": "战斗结束（胜/负/脱身）",
+        "scope": "private",
+    },
+    "npc_death": {
+        "version": 1,
+        "description": "NPC 死亡并记录击杀来源",
+        "scope": "public",
+    },
+    "player_death": {
+        "version": 1,
+        "description": "玩家身死",
+        "scope": "private",
+    },
 }
 
 

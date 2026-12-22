@@ -37,6 +37,18 @@ class Npc(BaseModel):
     last_materialized_at: str | None = None
     parents: str | None = None
     sect: str | None = None
+    hp: int = 100
+    max_hp: int = 100
+    attack: int = 10
+    defense: int = 3
+    status: str = "alive"
+    died_tick: int = 0
+    killer_type: str = ""
+    killer_id: str | None = None
+
+    @property
+    def is_alive(self) -> bool:
+        return self.status == "alive"
 
 
 class Relation(BaseModel):
@@ -118,4 +130,20 @@ class PlayerQuest(BaseModel):
     accepted_tick: int = 0
     deadline_tick: int = 0
     accepted_at: str = ""
+    updated_at: str = ""
+
+
+class Combat(BaseModel):
+    """战斗实例：数值日志与叙事文本分离，seed + round 可复算每回合掷点。"""
+
+    id: int | None = None
+    player_id: str
+    npc_id: str
+    status: str = "active"
+    player_hp: int = 0
+    npc_hp: int = 0
+    round: int = 1
+    log: list[dict] = Field(default_factory=list)
+    seed: int = 0
+    created_at: str = ""
     updated_at: str = ""
