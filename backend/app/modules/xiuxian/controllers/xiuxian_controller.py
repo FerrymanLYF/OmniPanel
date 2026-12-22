@@ -7,12 +7,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.core.container import (
     get_combat_service,
     get_cultivation_service,
     get_death_service,
+    get_idempotency_service,
     get_inventory_service,
     get_move_service,
     get_npc_service,
@@ -70,6 +71,11 @@ from app.modules.xiuxian.services.cultivation_service import (
     CultivationService,
 )
 from app.modules.xiuxian.services.death_service import DeathService
+from app.modules.xiuxian.services.idempotency_service import (
+    IdempotencyConflict,
+    IdempotencyError,
+    IdempotencyService,
+)
 from app.modules.xiuxian.services.inventory_service import (
     InventoryError,
     InventoryService,
@@ -169,22 +175,39 @@ def get_player(
 def move(
     payload: MoveRequestDTO,
     service: MoveService = Depends(get_move_service),
+    idempotency: IdempotencyService = Depends(get_idempotency_service),
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        description="可选幂等键：重复提交同一键只执行一次并回放首次结果",
+    ),
 ) -> MoveResultDTO:
-    try:
-        ok, player, reason = service.move(payload.player_id, payload.dx, payload.dy)
-    except MoveRuleError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
+    def handler() -> dict:
+        try:
+            ok, player, reason = service.move(payload.player_id, payload.dx, payload.dy)
+        except MoveRuleError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
-    if player is None:
-        raise HTTPException(status_code=404, detail="玩家不存在")
-    return MoveResultDTO(
-        ok=ok,
-        player_id=player.id,
-        x=player.x,
-        y=player.y,
-        blocked=not ok,
-        message=reason,
-    )
+        if player is None:
+            raise HTTPException(status_code=404, detail="玩家不存在")
+        return MoveResultDTO(
+            ok=ok,
+            player_id=player.id,
+            x=player.x,
+            y=player.y,
+            blocked=not ok,
+            message=reason,
+        ).model_dump()
+
+    try:
+        result, _ = idempotency.execute(
+            idempotency_key, "move", payload.player_id, handler
+        )
+    except IdempotencyConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except IdempotencyError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return result
 
 
 @mvp_router.post(
@@ -195,13 +218,30 @@ def move(
 def talk(
     payload: TalkRequestDTO,
     service: TalkService = Depends(get_talk_service),
+    idempotency: IdempotencyService = Depends(get_idempotency_service),
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        description="可选幂等键：重复提交同一键只执行一次并回放首次结果",
+    ),
 ) -> TalkResultDTO:
+    def handler() -> dict:
+        try:
+            result = service.talk(payload.player_id, payload.npc_id, payload.message)
+        except TalkError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        if result is None:
+            raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
+        return result.model_dump()
+
     try:
-        result = service.talk(payload.player_id, payload.npc_id, payload.message)
-    except TalkError as error:
+        result, _ = idempotency.execute(
+            idempotency_key, "talk", payload.player_id, handler
+        )
+    except IdempotencyConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except IdempotencyError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    if result is None:
-        raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
     return result
 
 

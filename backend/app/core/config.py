@@ -24,6 +24,9 @@ class Settings(BaseModel):
     tick_enabled: bool = True
     event_retention_days: int = 7
     event_retention_max: int = 5000
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 120
+    rate_limit_window_seconds: int = 60
 
     @property
     def definitions_path(self) -> Path:
@@ -69,4 +72,9 @@ def load_settings(config_path: Path | None = None) -> Settings:
         tick_enabled=bool(xiuxian_section.get("tick_enabled", True)),
         event_retention_days=int(xiuxian_section.get("event_retention_days", 7)),
         event_retention_max=int(xiuxian_section.get("event_retention_max", 5000)),
+        rate_limit_enabled=bool(xiuxian_section.get("rate_limit_enabled", True)),
+        rate_limit_requests=int(xiuxian_section.get("rate_limit_requests", 120)),
+        rate_limit_window_seconds=int(
+            xiuxian_section.get("rate_limit_window_seconds", 60)
+        ),
     )

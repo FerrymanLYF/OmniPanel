@@ -110,6 +110,11 @@ let polling = false
 const npcs = computed(() => player.value?.nearby_npcs || [])
 const selectedNpc = computed(() => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null)
 
+function newOperationKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  return `op-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
+}
+
 async function loadHealth() {
   try {
     health.value = await getHealth()
@@ -201,7 +206,7 @@ async function doMove(dx, dy) {
   moving.value = true
   notice.value = ''
   try {
-    const result = await movePlayer(playerId.value, dx, dy)
+    const result = await movePlayer(playerId.value, dx, dy, newOperationKey())
     if (!result.ok) notice.value = result.message || '无法移动到该位置'
     await loadAll()
   } catch (err) {
@@ -249,7 +254,7 @@ async function sendMessage(text) {
   sending.value = true
   chatError.value = ''
   try {
-    await talkToNpc(playerId.value, selectedNpcId.value, text)
+    await talkToNpc(playerId.value, selectedNpcId.value, text, newOperationKey())
     sentCount.value += 1
     await loadHistory()
     // 记忆摘要与关系都由后端更新，统一全量刷新，不做前端局部推算

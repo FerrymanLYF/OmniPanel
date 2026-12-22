@@ -13,6 +13,7 @@ from app.modules.xiuxian.services.cultivation_service import CultivationService
 from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inventory_service import InventoryService
+from app.modules.xiuxian.services.idempotency_service import IdempotencyService
 from app.modules.xiuxian.services.llm_narrator import Narrator
 from app.modules.xiuxian.services.llm_provider import create_narrator
 from app.modules.xiuxian.services.move_service import MoveService
@@ -77,6 +78,11 @@ def get_inventory_service() -> InventoryService:
     get_npc_service()  # 确保默认玩家已种子，背包再发初始物品
     service.ensure_seed()
     return service
+
+
+@lru_cache(maxsize=1)
+def get_idempotency_service() -> IdempotencyService:
+    return IdempotencyService(get_xiuxian_repository())
 
 
 @lru_cache(maxsize=1)

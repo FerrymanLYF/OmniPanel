@@ -25,6 +25,10 @@ xiuxian:
   # 事件保留策略：超过天数或超过总量上限的历史事件会被清理（每 100 tick 与启动时各执行一次）
   event_retention_days: 7
   event_retention_max: 5000
+  # 接口限流：单客户端窗口内请求上限，超限返回 429（健康检查与文档不计入）
+  rate_limit_enabled: true
+  rate_limit_requests: 120
+  rate_limit_window_seconds: 60
 
 logging:
   level: INFO

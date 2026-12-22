@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import load_settings
 from app.core.container import get_tick_service
+from app.core.rate_limit import RateLimitMiddleware
 from app.modules.panel.controllers.panel_controller import router as panel_router
 from app.modules.xiuxian.controllers.xiuxian_controller import router as xiuxian_router
 from app.modules.xiuxian.controllers.xiuxian_controller import mvp_router as xiuxian_mvp_router
@@ -87,6 +88,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if settings.rate_limit_enabled:
+    app.add_middleware(
+        RateLimitMiddleware,
+        max_requests=settings.rate_limit_requests,
+        window_seconds=settings.rate_limit_window_seconds,
+    )
 
 app.include_router(panel_router)
 app.include_router(xiuxian_router)

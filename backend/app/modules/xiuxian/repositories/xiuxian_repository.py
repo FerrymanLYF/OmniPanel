@@ -87,6 +87,13 @@ CREATE TABLE IF NOT EXISTS world_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    response TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -231,6 +238,10 @@ class XiuxianRepository(Protocol):
         self, player_id: str, npc_id: str, limit: int = 5
     ) -> list[Dialogue]: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
+    def get_idempotent(self, key: str) -> dict | None: ...
+    def save_idempotent(
+        self, key: str, scope: str, player_id: str, response: dict
+    ) -> None: ...
     def upsert_item(self, item: Item) -> None: ...
     def get_item(self, item_id: str) -> Item | None: ...
     def list_items(self) -> list[Item]: ...
@@ -1246,6 +1257,40 @@ class SqliteXiuxianRepository:
                 "SELECT COALESCE(MAX(id), 0) AS max_id FROM world_events"
             ).fetchone()
         return int(row["max_id"])
+
+    # ------------------------------------------------------------------ 幂等
+    def get_idempotent(self, key: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT scope, player_id, response FROM idempotency_keys"
+                " WHERE key = ?",
+                (key,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "scope": row["scope"],
+            "player_id": row["player_id"],
+            "response": json.loads(row["response"]),
+        }
+
+    def save_idempotent(
+        self, key: str, scope: str, player_id: str, response: dict
+    ) -> None:
+        """首次写入生效；并发重复提交保留先到者的结果，不覆盖。"""
+        with self._cursor() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO idempotency_keys"
+                " (key, scope, player_id, response, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (
+                    key,
+                    scope,
+                    player_id,
+                    json.dumps(response, ensure_ascii=False),
+                    _now(),
+                ),
+            )
 
     def prune_events(
         self,
