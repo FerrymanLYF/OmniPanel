@@ -171,3 +171,65 @@
 * 完成一项后，直接把 `⌛️ 待开始` 改成 `✅ 已完成`，并在“执行动作 / 集成验收”列补证据。
 * 等待外部接口或后端字段时改为 `⏸️ 挂起`；出现阻塞或验收风险时改为 `⚠️ 风险/阻塞` 并写明责任人与处理方案。
 * 每日站会只看三件事：当天 P0 是否可验收、前置依赖是否阻塞、昨日验收证据是否补齐。
+
+---
+
+## 十、MVP 实施结果（2026-12-22 回填）
+
+> 本节为实施后的权威结论，第四节与第五节的表格保持原样以便对照计划。后端提交 `ceecc25`、`1b9ea8d`（分支 `feature/xiuxian-backend`）；前端提交 `c8c9671`、`2a8c3f5`（分支 `feature/xiuxian-frontend`）。
+
+### 10.1 W1 后端核心闭环（16/16 完成，G2 通过）
+
+| 序号 | 状态 | 证据 |
+| :--- | :--- | :--- |
+| MVP-01 契约冻结 | ✅ | 7 个接口以 DTO 固化进 OpenAPI，`/docs` 可查；字段命名与 `/api/xiuxian/*` 一致 |
+| MVP-02 玩家种子 | ✅ | `DEFAULT_PLAYER`（player_default 林越 1,1）+ `ensure_player_seed` 幂等；不覆盖已移动玩家（`test_player_seed_does_not_overwrite_moved_player`） |
+| MVP-03 `/api/player/{pid}` | ✅ | 玩家状态 + 附近 NPC（含关系与态度）+ 地图元数据；未知 pid 404 |
+| MVP-04 移动规则 + `/api/move` | ✅ | 合法移动落库、越界/阻挡 `blocked=true` 坐标不变、非法方向 400、未知玩家 404 |
+| MVP-05 关系规则 | ✅ | 正向 +2 / 负向 -3，最长优先匹配避免重复计分，裁剪 0–100 并写态度标签 |
+| MVP-06 关系测试矩阵 | ✅ | 边界、连续对话、玩家隔离、标签切换全覆盖（`test_relation_service.py`） |
+| MVP-07 `/api/talk` | ✅ | 只返回 `reply`/`state_changed`/`relation_delta`；异常与注入均回退 `FALLBACK_REPLY` |
+| MVP-08 对话持久化 | ✅ | `dialogues` 落库、`npcs.last_dialogue` 更新、最近 5 条进上下文 |
+| MVP-09 对话安全回归 | ✅ | 3 位 NPC、空/超长消息 422、JSON 注入拦截、关系上下限、历史截断 |
+| MVP-10 LLM provider 开关 | ✅ | 默认 stub 离线可跑；缺密钥静默回落；仅标准库 urllib，不新增依赖 |
+| MVP-11 tick 服务 | ✅ | 单次 `run_tick()` 确定性推进；lifespan 后台调度，间隔可配可关闭 |
+| MVP-12 `/api/events?since` | ✅ | 按事件 id 游标增量、空结果 200、非法 since 400 |
+| MVP-13 tick→事件联调 | ✅ | `test_tick_service.py` 覆盖两次 tick 与游标推进，无重复无遗漏 |
+| MVP-14 `/api/panel/{pid}` | ✅ | 玩家 + 关系（含态度）+ 任务进度投影，与 `/api/player` 一致 |
+| MVP-15 初始化脚本 | ✅ | `scripts/reset_world.py` 幂等提示、`--force` 重建、路径白名单、不触碰面板 JSON |
+| MVP-16 全量回归 | ✅ | `pytest` **34 passed**；`compileall` 通过；7 接口 curl 冒烟全绿 |
+
+### 10.2 W2 前端集成与验收（15/15 完成，G3 通过）
+
+| 序号 | 状态 | 证据 |
+| :--- | :--- | :--- |
+| MVP-17 数据层 | ✅ | `api/xiuxian.js` 统一封装；以 `/api/player` 为唯一状态源 |
+| MVP-18 网格地图 | ✅ | `GridMap.vue` 按后端 `map.width/height/blocked` 渲染，窄屏单列不溢出 |
+| MVP-19 NPC 列表 | ✅ | 姓名/身份/坐标/当前目标/关系态度；选中与地图高亮联动 |
+| MVP-20 移动交互 | ✅ | 点击相邻格与方向键均可移动；实测 (1,3)→(0,3)，越界提示「🚧 越界」且坐标不变 |
+| MVP-21 HUD | ✅ | 姓名/境界/属性/状态/任务进度/关系全部来自后端，无硬编码数值 |
+| MVP-22 对话入口 | ✅ | 列表按钮与地图点击均可打开；未选中不发送；Esc 关闭（窗口级监听） |
+| MVP-23 对话 UI | ✅ | 提交锁、纯文本渲染、成功清空输入、失败保留原文可重试 |
+| MVP-24 状态同步 | ✅ | `state_changed` 后全量重载 player + panel；关系 50→54 页面同步刷新 |
+| MVP-25 对话历史 | ✅ | 新增只读接口 `GET /api/dialogues`；刷新后历史仍在（3 轮） |
+| MVP-26 事件轮询 | ✅ | 5 秒轮询 + id 去重 + 失败指数退避（上限 30s）+ 卸载清理；实测 33 条无重复 |
+| MVP-27 异常态 | ✅ | 停后端显示「请求失败 (500)」+ 重试；重启后点击重试恢复 |
+| MVP-28 构建边界 | ✅ | `npm run build` 通过（47 modules）；xiuxian 未 import panel 源码 |
+| MVP-29 E2E 冒烟 | ✅ | 移动→对话→关系落库→tick→事件→HUD/面板刷新 全链路走通 |
+| MVP-30 重启恢复 | ✅ | 重启后端后 pos=(0,3)、relations qinghe=54、dialogues=3、events=33 全部一致 |
+| MVP-31 验收记录 | ✅ | 本节即验收记录；`world.db` 未入库（`.gitignore` 含 `*.db`） |
+
+### 10.3 偏离计划的三处说明
+
+| 项 | 变化 | 原因 |
+| :--- | :--- | :--- |
+| 接口数量 7 → 8 | 新增只读 `GET /api/dialogues?player_id&npc_id&limit` | MVP-25 要求“对话历史以后端为准、刷新后仍在”，原 7 个接口无法读取历史 |
+| 附近 NPC 半径 | 由 2 格改为覆盖整图 | 玩家出生 (1,1) 时 2 格内无 NPC，与 MVP-19「3 位 NPC 均可见」冲突；新手村为单一场景 |
+| 移动按键 | 忽略 `event.repeat` | 长按方向键会连续移动，改为一次按键一步便于验收与操控 |
+
+### 10.4 遗留事项
+
+- ⚠️ `feature/xiuxian-backend`（`ceecc25`、`1b9ea8d`）与 `feature/xiuxian-frontend`（`c8c9671`、`2a8c3f5`）**尚未推送、尚未合并到 `main`**，合并时机由用户决定；合并后需一次端到端复跑。
+- ⚠️ `backend/venv/`、`frontend/node_modules/`、`backend/data/world.db` 均为本地运行时产物，已被忽略，不入库。
+- 💡 后续 M3 候选：NPC 目标闭环（走到目标点后更新 goal）、关系影响对话分支、多玩家隔离压测。
+
