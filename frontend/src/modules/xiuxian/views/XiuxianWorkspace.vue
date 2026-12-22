@@ -385,7 +385,6 @@ async function actInCombat(action) {
 }
 
 function closeCombat() {
-  if (combatView.value && !combatView.value.finished) return
   combatOpen.value = false
   combatError.value = ''
 }
@@ -556,6 +555,11 @@ onBeforeUnmount(() => {
       <div v-if="error" class="xiuxian-error">
         <span>⚠️ {{ error }}</span>
         <button class="xiuxian-btn" type="button" :disabled="loading" @click="loadAll">重试</button>
+      </div>
+
+      <div v-if="combatView && combatView.status === 'active' && !combatOpen" class="xiuxian-notice">
+        <span>⚔ 与 {{ combatView.npc_name }} 的交手尚未结束</span>
+        <button class="xiuxian-btn" type="button" @click="combatOpen = true">返回战斗</button>
       </div>
 
       <div v-if="notice" class="xiuxian-notice">

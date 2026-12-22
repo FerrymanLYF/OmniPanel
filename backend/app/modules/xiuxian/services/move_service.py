@@ -84,6 +84,8 @@ class MoveService:
         player = self.repository.get_player(player_id)
         if player is None:
             return False, None, "玩家不存在"
+        if self.repository.get_active_combat(player_id) is not None:
+            return False, player, "战斗中无法移动"
         can, target_x, target_y, reason = can_move(player.x, player.y, dx, dy)
         if not can:
             return False, player, reason

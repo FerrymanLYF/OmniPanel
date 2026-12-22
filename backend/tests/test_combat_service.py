@@ -12,6 +12,7 @@ from app.core.container import get_combat_service
 from app.main import app
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
 from app.modules.xiuxian.services.combat_service import CombatError, CombatService
+from app.modules.xiuxian.services.move_service import MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 
 
@@ -46,6 +47,25 @@ def test_start_combat_records_seed_and_hp(
 
     with pytest.raises(CombatError):
         service.start("player_default", "npc_qinghe", seed=43)
+
+
+def test_movement_blocked_during_combat(
+    repository: SqliteXiuxianRepository,
+) -> None:
+    combat = CombatService(repository)
+    combat.start("player_default", "npc_qinghe", seed=42)
+
+    ok, _, reason = MoveService(repository).move("player_default", 1, 0)
+    assert ok is False
+    assert reason == "战斗中无法移动"
+
+    for _ in range(30):
+        view = combat.act("player_default", "attack")
+        if view is not None and view["finished"]:
+            break
+
+    ok, _, _ = MoveService(repository).move("player_default", 1, 0)
+    assert ok is True
 
 
 def test_attack_until_player_wins_and_npc_dies(

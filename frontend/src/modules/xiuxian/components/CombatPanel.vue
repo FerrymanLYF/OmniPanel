@@ -16,7 +16,7 @@ const STATUS_LABELS = {
 </script>
 
 <template>
-  <div class="xiuxian-chat-backdrop" @click.self="combat && combat.finished && emit('close')">
+  <div class="xiuxian-chat-backdrop" @click.self="emit('close')">
     <section v-if="combat" class="xiuxian-chat xiuxian-combat">
       <header class="xiuxian-chat-head">
         <div>
@@ -26,12 +26,7 @@ const STATUS_LABELS = {
             <span class="xiuxian-section-meta">第 {{ combat.round }} 回合 · 种子 {{ combat.seed }}</span>
           </div>
         </div>
-        <button
-          class="xiuxian-btn"
-          type="button"
-          :disabled="!combat.finished"
-          @click="emit('close')"
-        >{{ combat.finished ? '收起' : '交手中' }}</button>
+        <button class="xiuxian-btn" type="button" @click="emit('close')">收起</button>
       </header>
 
       <div v-if="error" class="xiuxian-error">
