@@ -21,6 +21,7 @@ from app.core.container import (
     get_player_service,
     get_possession_service,
     get_quest_service,
+    get_settings,
     get_talk_service,
     get_tick_service,
     get_trade_service,
@@ -50,6 +51,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     PanelProjectionDTO,
     PlayerSummaryDTO,
     PlayerViewDTO,
+    ReadinessDTO,
     PossessionActionRequestDTO,
     PossessionEnterRequestDTO,
     PossessionEntryDTO,
@@ -121,6 +123,33 @@ def list_npcs(
     service: NpcService = Depends(get_npc_service),
 ) -> list[NpcSummaryDTO]:
     return [NpcSummaryDTO.from_model(npc) for npc in service.list_npcs()]
+
+
+@mvp_router.get(
+    "/ready",
+    response_model=ReadinessDTO,
+    summary="就绪检查：数据库可读 + 版本与数据规模（供部署探针与发布核对）",
+)
+def readiness(
+    service: TickService = Depends(get_tick_service),
+) -> ReadinessDTO:
+    settings = get_settings()
+    repository = service.repository
+    raw_tick = repository.get_state("tick_seq")
+    try:
+        tick_seq = int(raw_tick or 0)
+    except ValueError:
+        tick_seq = 0
+    return ReadinessDTO(
+        status="ready",
+        version=settings.version,
+        environment=settings.environment,
+        tick_seq=tick_seq,
+        players=len(repository.list_players()),
+        npcs=len(repository.list_npcs()),
+        latest_event_id=repository.latest_event_id(),
+        llm_provider=settings.llm_provider,
+    )
 
 
 @mvp_router.get(

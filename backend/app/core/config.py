@@ -1,13 +1,32 @@
-"""加载 py-scaffold-kit 生成的 config.yaml，提供应用配置。"""
+"""加载 py-scaffold-kit 生成的 config.yaml，提供应用配置。
+
+部署时可被环境变量覆盖（密钥与路径不入库）：
+- OMNIPANEL_HOST / OMNIPANEL_PORT：监听地址与端口
+- OMNIPANEL_DATA_DIR：数据目录（世界库与面板 JSON）
+- OMNIPANEL_RATE_LIMIT_ENABLED / OMNIPANEL_RATE_LIMIT_REQUESTS：限流开关与上限
+"""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _env(name: str) -> str | None:
+    value = os.environ.get(name)
+    return value if value not in (None, "") else None
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = _env(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 class Settings(BaseModel):
@@ -54,7 +73,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
     llm_section = raw.get("llm", {})
     xiuxian_section = raw.get("xiuxian", {})
 
-    data_dir = Path(storage_section.get("data_dir", "data"))
+    data_dir = Path(_env("OMNIPANEL_DATA_DIR") or storage_section.get("data_dir", "data"))
     if not data_dir.is_absolute():
         data_dir = BACKEND_ROOT / data_dir
 
@@ -62,8 +81,8 @@ def load_settings(config_path: Path | None = None) -> Settings:
         app_name=app_section.get("name", "OmniPanel"),
         version=str(app_section.get("version", "1.0.0")),
         environment=app_section.get("environment", "development"),
-        host=server_section.get("host", "0.0.0.0"),
-        port=int(server_section.get("port", 8000)),
+        host=_env("OMNIPANEL_HOST") or server_section.get("host", "0.0.0.0"),
+        port=int(_env("OMNIPANEL_PORT") or server_section.get("port", 8000)),
         data_dir=data_dir,
         llm_provider=str(llm_section.get("provider", "stub")),
         llm_model=str(llm_section.get("model", "")),
@@ -72,8 +91,14 @@ def load_settings(config_path: Path | None = None) -> Settings:
         tick_enabled=bool(xiuxian_section.get("tick_enabled", True)),
         event_retention_days=int(xiuxian_section.get("event_retention_days", 7)),
         event_retention_max=int(xiuxian_section.get("event_retention_max", 5000)),
-        rate_limit_enabled=bool(xiuxian_section.get("rate_limit_enabled", True)),
-        rate_limit_requests=int(xiuxian_section.get("rate_limit_requests", 120)),
+        rate_limit_enabled=_env_bool(
+            "OMNIPANEL_RATE_LIMIT_ENABLED",
+            bool(xiuxian_section.get("rate_limit_enabled", True)),
+        ),
+        rate_limit_requests=int(
+            _env("OMNIPANEL_RATE_LIMIT_REQUESTS")
+            or xiuxian_section.get("rate_limit_requests", 120)
+        ),
         rate_limit_window_seconds=int(
             xiuxian_section.get("rate_limit_window_seconds", 60)
         ),

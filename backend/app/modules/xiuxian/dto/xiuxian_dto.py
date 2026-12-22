@@ -173,6 +173,19 @@ class DialogueDTO(BaseModel):
         )
 
 
+class ReadinessDTO(BaseModel):
+    """就绪检查：数据库可读 + 版本与数据规模，供部署探针与发布核对。"""
+
+    status: str
+    version: str
+    environment: str
+    tick_seq: int
+    players: int
+    npcs: int
+    latest_event_id: int
+    llm_provider: str
+
+
 class EventDTO(BaseModel):
     id: int
     type: str

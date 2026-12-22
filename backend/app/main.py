@@ -11,8 +11,9 @@ import contextlib
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import load_settings
 from app.core.container import get_tick_service
@@ -26,6 +27,7 @@ from app.modules.xiuxian.services.scheduler_state import SchedulerState
 settings = load_settings()
 
 logger = logging.getLogger("app.xiuxian.scheduler")
+error_logger = logging.getLogger("app.core.error")
 
 
 async def _tick_loop(interval_seconds: int) -> None:
@@ -94,6 +96,21 @@ if settings.rate_limit_enabled:
         RateLimitMiddleware,
         max_requests=settings.rate_limit_requests,
         window_seconds=settings.rate_limit_window_seconds,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """未捕获异常统一脱敏：响应只给通用提示，堆栈只进服务端日志。"""
+    error_logger.exception(
+        "stage=error path=%s method=%s type=%s",
+        request.url.path,
+        request.method,
+        type(exc).__name__,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "服务器内部错误，请联系管理员"},
     )
 
 app.include_router(panel_router)

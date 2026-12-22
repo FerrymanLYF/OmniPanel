@@ -93,6 +93,9 @@ class MoveService:
             player = self.repository.get_player(player_id)
             if player is None:
                 return False, None, "玩家不存在"
+            # 身死是持久状态：不因战斗结束而消失，未复活前不能移动
+            if any(item.get("type") == "dead" for item in player.conditions):
+                return False, player, "你已身死，无法移动"
             can, target_x, target_y, reason = can_move(player.x, player.y, dx, dy)
             if not can:
                 return False, player, reason

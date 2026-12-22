@@ -169,6 +169,13 @@ def test_player_death_sets_dead_condition(
     assert any(item.get("type") == "dead" for item in player.conditions)
     assert "player_death" in [event.type for event in repository.list_events()]
 
+    # 身死后不能再移动（战斗结束也不解除）
+    ok, _, reason = MoveService(repository).move("player_default", 1, 0)
+    assert ok is False
+    assert reason == "你已身死，无法移动"
+    still = repository.get_player("player_default")
+    assert still is not None and (still.x, still.y) == (1, 1)
+
 
 def test_combat_api_contract(repository: SqliteXiuxianRepository) -> None:
     def _service() -> CombatService:

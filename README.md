@@ -7,7 +7,7 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 - **面板模块（panel）**：用「定义对象 + 实例化对象」的方式，把小说中常见的系统面板（角色状态、系统信息、任务、技能/物品、警告、日志）抽象为可配置、可复用的可视化面板。
 - **真实修仙 OL（xiuxian）**：以 SQLite 世界状态为唯一权威源，NPC 为原生居民，LLM 只负责叙事表达，状态变更由后端规则计算；目前已完成模块化地基与只读投影，正在按排期推进 MVP。
 
-当前阶段（2026-12-22）：**M0–M5 已完成**（地基基线 → MVP 闭环 → 世界运行与内容 → 成长与冲突 → 多人一致性），标签 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.4.0`；修仙模块已可移动、对话、交易、接任务、修炼突破、战斗与魂穿，并支持多玩家共用一个世界（角色切换、库存/死亡共享、事件可见性隔离、幂等与限流），M6（集成回归与发布）待推进。
+当前阶段（2026-12-22）：**M0–M6 全部完成**（地基基线 → MVP 闭环 → 世界运行与内容 → 成长与冲突 → 多人一致性 → 集成回归与发布），标签 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.4.0` / `v1.0.0`；修仙模块已可移动、对话、交易、接任务、修炼突破、战斗与魂穿，支持多玩家共用一个世界（角色切换、库存/死亡共享、事件可见性隔离、幂等与限流），并具备部署脚本、备份恢复、就绪探针、安全基线与发布回滚手册。
 
 ---
 
@@ -38,26 +38,32 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 
 ### 1. 启动后端（8000）
 
-```bash
+```powershell
+# 一键启动（自动检查 venv；首次请先按下方命令建环境）
+scripts\start-backend.ps1
+scripts\start-backend.ps1 -HostAddress 0.0.0.0 -Port 8080
+
+# 手动启动
 cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+python -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 启动后可访问：
 
 - 在线 Swagger：`http://127.0.0.1:8000/docs`
 - ReDoc：`http://127.0.0.1:8000/redoc`
-- 健康检查：`http://127.0.0.1:8000/api/health`
+- 存活检查：`http://127.0.0.1:8000/api/health`
+- 就绪检查：`http://127.0.0.1:8000/api/ready`（版本、tick、玩家/NPC/事件规模）
 
 ### 2. 启动前端（5173）
 
 另开一个终端：
 
-```bash
-cd frontend
-npm install
-npm run dev
+```powershell
+scripts\start-frontend.ps1
+# 或手动：cd frontend; npm install; npm run dev
 ```
 
 打开 `http://127.0.0.1:5173/`：
@@ -73,9 +79,12 @@ npm run dev
 ## 测试与构建
 
 ```bash
-# 后端测试（最近基线：126 passed）
+# 后端测试（最近基线：132 passed）
 cd backend
-python -m pytest tests -q
+venv\Scripts\python.exe -m pytest tests -q
+
+# 一键回归（pytest + compileall + 前端构建）
+scripts\check-all.ps1
 
 # 前端生产构建（最近基线：53 modules，构建通过）
 cd frontend
@@ -161,6 +170,7 @@ OmniPanel/
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | 后端健康检查 |
+| `GET` | `/api/ready` | 就绪检查：版本、tick、玩家/NPC/事件规模与叙事器类型 |
 | `GET` | `/api/panel-definitions` | 获取全部面板定义 |
 | `GET` | `/api/panels` | 获取面板实例列表，支持 `entity_id`、`definition_code` 过滤 |
 | `GET` | `/api/panels/{instance_id}` | 获取渲染视图；`?mode=aggregate` 返回聚合面板视图 |
@@ -214,7 +224,10 @@ OmniPanel/
 | `xiuxian.rate_limit_requests` / `rate_limit_window_seconds` | `120` / `60` | 单客户端窗口内写请求上限与窗口长度（GET 轮询不计入） |
 | `logging.level` | `INFO` | 日志级别 |
 
+部署时可用环境变量覆盖（无需改配置文件）：`OMNIPANEL_HOST` / `OMNIPANEL_PORT` / `OMNIPANEL_DATA_DIR` / `OMNIPANEL_RATE_LIMIT_ENABLED` / `OMNIPANEL_RATE_LIMIT_REQUESTS`；密钥变量模板见 `backend/.env.example`。
+
 - 修仙世界状态数据库路径为 `backend/data/world.db`（运行时自动生成，已 `.gitignore`）。
+- 备份/恢复：`backend\venv\Scripts\python.exe scripts\backup_world.py` / `scripts\restore_world.py <备份> --force`，详见[发布与运维手册](docs/发布与运维手册.md)。
 - 前端代理配置位于 `frontend/vite.config.js`，将 `/api` 转发至 `http://127.0.0.1:8000`。
 
 ---
@@ -229,7 +242,7 @@ OmniPanel/
 | M3 世界运行与内容 | 事件体系、对话记忆、背包/交易、任务状态机、内容外置 | ✅ 已完成（`v0.2.0`） |
 | M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ✅ 已完成（`v0.3.0`） |
 | M5 多人一致性 | 第二玩家接入、SQLite 并发加固、幂等与限流 | ✅ 已完成（`v0.4.0`） |
-| M6 集成回归与发布 | 全量回归、部署打包、备份恢复、观测与发布 | ⌛️ 待开始 |
+| M6 集成回归与发布 | 全量回归、部署打包、备份恢复、观测与发布 | ✅ 已完成（`v1.0.0`） |
 
 **文档索引**
 
@@ -237,6 +250,7 @@ OmniPanel/
 - [真实修仙 OL 架构](docs/真实修仙ol.md)：世界规则、数据模型、API 与分层约定
 - [面板聚合参考](docs/参考小说面板聚合.md)：聚合面板的块组合与信息层级
 - [项目整体排期表](docs/项目整体排期表.md)：系统集成视角的 M0–M6 最小可执行单元与阶段出口
+- [发布与运维手册](docs/发布与运维手册.md)：启动/配置、备份恢复、就绪与日志、安全基线、发布清单与回滚演练、回归清单
 - [最小 MVP 详细排期表](docs/最小MVP详细排期表.md)：W1–W2（D1–D10）日档、接口冻结与验收清单
 - [排期表参考样式](docs/排期表参考样式.md)：排期表格式参考
 - [后端说明](backend/README.md)：后端启动与测试
