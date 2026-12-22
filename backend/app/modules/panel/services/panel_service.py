@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from app.dto.panel_dto import (
+from app.modules.panel.dto.panel_dto import (
     BlockViewDTO,
     FieldViewDTO,
     PanelDefinitionDTO,
@@ -13,13 +13,13 @@ from app.dto.panel_dto import (
     PanelInstanceSummaryDTO,
     PanelViewDTO,
 )
-from app.models.panel import (
+from app.modules.panel.models.panel import (
     FieldSpec,
     PanelDefinition,
     PanelInstance,
     PanelSnapshot,
 )
-from app.repositories.panel_repository import PanelRepository
+from app.modules.panel.repositories.panel_repository import PanelRepository
 
 
 class PanelDefinitionNotFoundError(Exception):

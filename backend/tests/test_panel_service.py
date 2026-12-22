@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 
 from app.core.config import BACKEND_ROOT, Settings
 from app.core.container import get_panel_service
-from app.dto.panel_dto import PanelInstanceCreateDTO
 from app.main import app
-from app.repositories.panel_repository import JsonPanelRepository
-from app.services.panel_service import (
+from app.modules.panel.dto.panel_dto import PanelInstanceCreateDTO
+from app.modules.panel.repositories.panel_repository import JsonPanelRepository
+from app.modules.panel.services.panel_service import (
     PanelDefinitionNotFoundError,
     PanelInstanceNotFoundError,
     PanelService,

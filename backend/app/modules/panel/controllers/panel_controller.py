@@ -5,14 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.container import get_panel_service
-from app.dto.panel_dto import (
+from app.modules.panel.dto.panel_dto import (
     PanelDefinitionDTO,
     PanelInstanceCreateDTO,
     PanelInstanceSummaryDTO,
     PanelViewDTO,
     SnapshotUpdateDTO,
 )
-from app.services.panel_service import (
+from app.modules.panel.services.panel_service import (
     PanelDefinitionNotFoundError,
     PanelInstanceNotFoundError,
     PanelService,

@@ -17,6 +17,9 @@ class Settings(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8000
     data_dir: Path = BACKEND_ROOT / "data"
+    llm_provider: str = "stub"
+    llm_model: str = ""
+    llm_api_key_env: str = "OPENAI_API_KEY"
 
     @property
     def definitions_path(self) -> Path:
@@ -25,6 +28,10 @@ class Settings(BaseModel):
     @property
     def instances_path(self) -> Path:
         return self.data_dir / "panel_instances.json"
+
+    @property
+    def world_db_path(self) -> Path:
+        return self.data_dir / "world.db"
 
 
 def load_settings(config_path: Path | None = None) -> Settings:
@@ -37,6 +44,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
     app_section = raw.get("app", {})
     server_section = raw.get("server", {})
     storage_section = raw.get("storage", {})
+    llm_section = raw.get("llm", {})
 
     data_dir = Path(storage_section.get("data_dir", "data"))
     if not data_dir.is_absolute():
@@ -49,4 +57,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
         host=server_section.get("host", "0.0.0.0"),
         port=int(server_section.get("port", 8000)),
         data_dir=data_dir,
+        llm_provider=str(llm_section.get("provider", "stub")),
+        llm_model=str(llm_section.get("model", "")),
+        llm_api_key_env=str(llm_section.get("api_key_env", "OPENAI_API_KEY")),
     )

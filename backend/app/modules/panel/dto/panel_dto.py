@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.models.panel import BlockType
+from app.modules.panel.models.panel import BlockType
 
 
 class FieldViewDTO(BaseModel):

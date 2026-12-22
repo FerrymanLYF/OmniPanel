@@ -1,0 +1,58 @@
+"""修仙领域模型：玩家、NPC、关系、对话日志与世界事件（字段对齐 docs/真实修仙ol.md）。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class Player(BaseModel):
+    id: str
+    name: str
+    x: int = 0
+    y: int = 0
+    realm: str = "炼气一层"
+    stats: dict[str, int] = Field(
+        default_factory=lambda: {"str": 50, "agi": 50, "spi": 50, "luk": 50}
+    )
+    conditions: list[dict[str, str]] = Field(default_factory=list)
+    task_progress: int = 0
+
+
+class Npc(BaseModel):
+    id: str
+    name: str
+    role: str = ""
+    x: int = 0
+    y: int = 0
+    current_goal: str = ""
+    personality: str = ""
+    last_dialogue: dict[str, str] = Field(default_factory=dict)
+    anchor_type: str = "free"
+    last_materialized_at: str | None = None
+    parents: str | None = None
+    sect: str | None = None
+
+
+class Relation(BaseModel):
+    player_id: str
+    npc_id: str
+    value: int = 50
+    tags: list[str] = Field(default_factory=list)
+
+
+class Dialogue(BaseModel):
+    id: int | None = None
+    player_id: str
+    npc_id: str
+    player_msg: str
+    npc_reply: str
+    created_at: str = ""
+
+
+class WorldEvent(BaseModel):
+    id: int | None = None
+    type: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: str = ""

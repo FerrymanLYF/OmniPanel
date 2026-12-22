@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.core.config import Settings
-from app.models.panel import PanelDefinition, PanelInstance, PanelSnapshot
+from app.modules.panel.models.panel import PanelDefinition, PanelInstance, PanelSnapshot
 
 
 class PanelRepository(Protocol):

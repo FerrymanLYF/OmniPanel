@@ -12,6 +12,12 @@ storage:
   # 相对路径按 backend/ 根目录解析；后续替换数据库时仅改仓储实现
   data_dir: data
 
+llm:
+  # MVP 默认使用确定性叙事器，不依赖外部凭据；接入真实模型时改 provider 并配置环境变量名
+  provider: stub
+  model: ""
+  api_key_env: OPENAI_API_KEY
+
 logging:
   level: INFO
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
