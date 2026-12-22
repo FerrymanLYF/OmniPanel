@@ -1,0 +1,26 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1020;
+  --panel: #131a2e;
+  --panel-alt: #18213a;
+  --border: #263352;
+  --text: #e6ecff;
+  --muted: #92a1c4;
+  --accent: #5b8cff;
+  --changed: #fbbf24;
+}
+
+* { box-sizing: border-box; }
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  background: radial-gradient(circle at 20% 0%, #162244 0%, var(--bg) 55%);
+  color: var(--text);
+}
