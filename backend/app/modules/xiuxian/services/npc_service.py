@@ -1,50 +1,14 @@
-"""修仙领域服务：新手村玩家与 NPC 种子、附近查询（M1 对话闭环的数据基础）。"""
+"""修仙领域服务：新手村玩家与 NPC 种子、附近查询（M1 对话闭环的数据基础）。
+
+种子数据全部来自 content/{player,npcs}.json，调整内容无需改服务代码；
+加载与校验由 content_loader 负责，配置错误在启动阶段即失败。
+"""
 
 from __future__ import annotations
 
 from app.modules.xiuxian.models.xiuxian import Npc, Player
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
-
-DEFAULT_PLAYER = Player(
-    id="player_default",
-    name="林越",
-    x=1,
-    y=1,
-    realm="炼气一层",
-    stats={"str": 50, "agi": 50, "spi": 50, "luk": 50},
-    conditions=[],
-    task_progress=0,
-)
-
-DEFAULT_NPCS = [
-    Npc(
-        id="npc_qinghe",
-        name="青禾",
-        role="丹房学徒",
-        x=4,
-        y=3,
-        current_goal="守着丹炉等开炉",
-        personality="话少，做事专注，不喜欢被打扰",
-    ),
-    Npc(
-        id="npc_shibo",
-        name="石伯",
-        role="守村武师",
-        x=2,
-        y=5,
-        current_goal="沿村口巡逻",
-        personality="嗓门大，讲规矩，对陌生人警惕",
-    ),
-    Npc(
-        id="npc_liuniang",
-        name="柳娘",
-        role="药田管事",
-        x=6,
-        y=6,
-        current_goal="清点今日采药收成",
-        personality="温和健谈，喜欢打听消息",
-    ),
-]
+from app.modules.xiuxian.services.content_loader import load_npcs, load_player
 
 
 class NpcService:
@@ -54,18 +18,18 @@ class NpcService:
         self.repository = repository
 
     def ensure_seed(self) -> None:
-        """幂等种子：NPC 表为空时写入默认 NPC，玩家不存在时写入默认玩家。"""
+        """幂等种子：NPC 表为空时写入配置 NPC，玩家不存在时写入配置玩家。"""
         self.ensure_player_seed()
-        already_seeded = bool(self.repository.list_npcs())
-        if already_seeded:
+        if self.repository.list_npcs():
             return
-        for npc in DEFAULT_NPCS:
-            self.repository.save_npc(npc)
+        for entry in load_npcs():
+            self.repository.save_npc(Npc(**entry))
 
     def ensure_player_seed(self) -> None:
-        """幂等玩家种子：仅当玩家不存在时写入默认玩家，不覆盖已有玩家。"""
-        if self.repository.get_player(DEFAULT_PLAYER.id) is None:
-            self.repository.save_player(DEFAULT_PLAYER)
+        """幂等玩家种子：仅当玩家不存在时写入配置玩家，不覆盖已有玩家。"""
+        seed = Player(**load_player())
+        if self.repository.get_player(seed.id) is None:
+            self.repository.save_player(seed)
 
     def list_npcs(self) -> list[Npc]:
         return self.repository.list_npcs()

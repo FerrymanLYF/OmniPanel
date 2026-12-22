@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from app.modules.xiuxian.models.xiuxian import Dialogue
+from app.modules.xiuxian.models.xiuxian import Dialogue, Player
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
+from app.modules.xiuxian.services.content_loader import load_player
 from app.modules.xiuxian.services.llm_narrator import StubNarrator
 from app.modules.xiuxian.services.memory_service import (
     MEMORY_MAX_CHARS,
@@ -15,7 +16,7 @@ from app.modules.xiuxian.services.memory_service import (
     summarize_turn,
     trim_lines,
 )
-from app.modules.xiuxian.services.npc_service import DEFAULT_PLAYER, NpcService
+from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.talk_service import TalkService
 
 
@@ -49,7 +50,9 @@ def test_memory_keeps_recent_turns_in_order(
 def test_memory_is_isolated_between_players(
     repository: SqliteXiuxianRepository,
 ) -> None:
-    repository.save_player(DEFAULT_PLAYER.model_copy(update={"id": "player_b"}))
+    repository.save_player(
+        Player(**load_player()).model_copy(update={"id": "player_b"})
+    )
     _talk(repository, "player_default", "甲玩家的悄悄话")
     _talk(repository, "player_b", "乙玩家的问候")
 

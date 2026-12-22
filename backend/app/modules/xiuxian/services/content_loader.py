@@ -82,13 +82,18 @@ def _require_int(
 
 
 def load_shops() -> list[dict]:
-    """加载并校验商店配置：npc_id/name/stock 必填，引用物品必须存在。"""
+    """加载并校验商店配置：npc_id/name/stock 必填，引用 NPC 与物品必须存在。"""
     item_ids = {entry["id"] for entry in load_items()}
+    npc_ids = {entry["id"] for entry in load_npcs()}
     entries = _require_list("shops.json", _read_json("shops.json"))
     seen: set[str] = set()
     for index, entry in enumerate(entries):
         npc_id = _require_str(entry, "npc_id", "shops.json", index)
         _require_str(entry, "name", "shops.json", index)
+        if npc_id not in npc_ids:
+            raise ContentConfigError(
+                f"内容配置 shops.json 引用了未定义 NPC：{npc_id}"
+            )
         stock = entry.get("stock")
         if not isinstance(stock, list) or not stock:
             raise ContentConfigError(
@@ -114,15 +119,161 @@ def load_shops() -> list[dict]:
     return entries
 
 
+def load_map() -> dict:
+    """加载并校验地图配置：width/height 正整数，阻挡格必须在界内且不重复。"""
+    payload = _read_json("map.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 map.json 应为对象")
+    width = _require_int(payload, "width", "map.json", 0, minimum=2)
+    height = _require_int(payload, "height", "map.json", 0, minimum=2)
+    blocked = payload.get("blocked", [])
+    if not isinstance(blocked, list):
+        raise ContentConfigError("内容配置 map.json 的 blocked 应为数组")
+    seen: set[tuple[int, int]] = set()
+    for index, cell in enumerate(blocked):
+        if not isinstance(cell, dict):
+            raise ContentConfigError(
+                f"内容配置 map.json 阻挡格第 {index} 项应为对象"
+            )
+        x = _require_int(cell, "x", "map.json", index, minimum=0)
+        y = _require_int(cell, "y", "map.json", index, minimum=0)
+        if x >= width or y >= height:
+            raise ContentConfigError(
+                f"内容配置 map.json 阻挡格越界：({x},{y}) 超出 {width}×{height}"
+            )
+        if (x, y) in seen:
+            raise ContentConfigError(f"内容配置 map.json 阻挡格重复：({x},{y})")
+        seen.add((x, y))
+    return {"width": width, "height": height, "blocked": blocked}
+
+
+def load_realms() -> list[dict]:
+    """加载并校验境界配置：order 从 1 连续递增，修为阈值不递减。"""
+    entries = _require_list("realms.json", _read_json("realms.json"))
+    seen_ids: set[str] = set()
+    seen_orders: set[int] = set()
+    previous_required = -1
+    for index, entry in enumerate(entries):
+        realm_id = _require_str(entry, "id", "realms.json", index)
+        _require_str(entry, "name", "realms.json", index)
+        order = _require_int(entry, "order", "realms.json", index, minimum=1)
+        required = _require_int(
+            entry, "cultivation_required", "realms.json", index, minimum=0
+        )
+        if realm_id in seen_ids:
+            raise ContentConfigError(f"内容配置 realms.json 境界 id 重复：{realm_id}")
+        if order in seen_orders:
+            raise ContentConfigError(f"内容配置 realms.json 境界 order 重复：{order}")
+        if required < previous_required:
+            raise ContentConfigError(
+                f"内容配置 realms.json 境界修为阈值应单调不减：{realm_id}"
+            )
+        seen_ids.add(realm_id)
+        seen_orders.add(order)
+        previous_required = required
+    ordered = sorted(entry["order"] for entry in entries)
+    if ordered != list(range(1, len(entries) + 1)):
+        raise ContentConfigError("内容配置 realms.json 的 order 必须从 1 连续递增")
+    return sorted(entries, key=lambda entry: entry["order"])
+
+
+def load_npcs() -> list[dict]:
+    """加载并校验 NPC 种子：id 唯一，坐标在界内且不落在阻挡格上。"""
+    map_config = load_map()
+    width, height = map_config["width"], map_config["height"]
+    blocked = {(cell["x"], cell["y"]) for cell in map_config["blocked"]}
+    entries = _require_list("npcs.json", _read_json("npcs.json"))
+    seen: set[str] = set()
+    for index, entry in enumerate(entries):
+        npc_id = _require_str(entry, "id", "npcs.json", index)
+        _require_str(entry, "name", "npcs.json", index)
+        _require_str(entry, "role", "npcs.json", index)
+        _require_str(entry, "current_goal", "npcs.json", index)
+        _require_str(entry, "personality", "npcs.json", index)
+        x = _require_int(entry, "x", "npcs.json", index, minimum=0)
+        y = _require_int(entry, "y", "npcs.json", index, minimum=0)
+        if x >= width or y >= height:
+            raise ContentConfigError(
+                f"内容配置 npcs.json {npc_id} 坐标越界：({x},{y})"
+            )
+        if (x, y) in blocked:
+            raise ContentConfigError(
+                f"内容配置 npcs.json {npc_id} 落在阻挡格：({x},{y})"
+            )
+        if npc_id in seen:
+            raise ContentConfigError(f"内容配置 npcs.json NPC id 重复：{npc_id}")
+        seen.add(npc_id)
+    return entries
+
+
+def load_player() -> dict:
+    """加载并校验默认玩家种子：坐标合法，境界必须在 realms.json 中定义。"""
+    map_config = load_map()
+    width, height = map_config["width"], map_config["height"]
+    blocked = {(cell["x"], cell["y"]) for cell in map_config["blocked"]}
+    payload = _read_json("player.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 player.json 应为对象")
+    player_id = _require_str(payload, "id", "player.json", 0)
+    _require_str(payload, "name", "player.json", 0)
+    x = _require_int(payload, "x", "player.json", 0, minimum=0)
+    y = _require_int(payload, "y", "player.json", 0, minimum=0)
+    if x >= width or y >= height:
+        raise ContentConfigError(f"内容配置 player.json 坐标越界：({x},{y})")
+    if (x, y) in blocked:
+        raise ContentConfigError(f"内容配置 player.json 出生点落在阻挡格：({x},{y})")
+
+    realm_names = {entry["name"] for entry in load_realms()}
+    realm = _require_str(payload, "realm", "player.json", 0)
+    if realm not in realm_names:
+        raise ContentConfigError(
+            f"内容配置 player.json 境界未在 realms.json 定义：{realm}"
+        )
+    stats = payload.get("stats", {})
+    if not isinstance(stats, dict) or not all(
+        isinstance(value, int) and not isinstance(value, bool)
+        for value in stats.values()
+    ):
+        raise ContentConfigError("内容配置 player.json 的 stats 应为整数对象")
+    for field in ("hp", "max_hp", "spirit_stones"):
+        if field in payload:
+            _require_int(payload, field, "player.json", 0, minimum=0)
+    if player_id is None:  # pragma: no cover - _require_str 已保证非空
+        raise ContentConfigError("内容配置 player.json 缺少 id")
+    return payload
+
+
+def validate_content() -> dict[str, int]:
+    """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
+
+    任一项校验失败都会抛 ContentConfigError，服务启动随即失败（不进入半可用状态）。
+    """
+    summary = {
+        "items": len(load_items()),
+        "shops": len(load_shops()),
+        "quests": len(load_quests()),
+        "npcs": len(load_npcs()),
+        "realms": len(load_realms()),
+        "blocked_cells": len(load_map()["blocked"]),
+    }
+    load_player()
+    return summary
+
+
 def load_quests() -> list[dict]:
-    """加载并校验任务配置：目标事件必须已登记，奖励引用的物品必须存在，前置任务必须存在。"""
+    """加载并校验任务配置：目标事件已登记，引用的物品/NPC 与前置任务必须存在。"""
     item_ids = {entry["id"] for entry in load_items()}
+    npc_ids = {entry["id"] for entry in load_npcs()}
     entries = _require_list("quests.json", _read_json("quests.json"))
     seen: set[str] = set()
     for index, entry in enumerate(entries):
         quest_id = _require_str(entry, "id", "quests.json", index)
         _require_str(entry, "name", "quests.json", index)
-        _require_str(entry, "giver_npc_id", "quests.json", index)
+        giver_npc_id = _require_str(entry, "giver_npc_id", "quests.json", index)
+        if giver_npc_id not in npc_ids:
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 的发布 NPC 不存在：{giver_npc_id}"
+            )
         if quest_id in seen:
             raise ContentConfigError(f"内容配置 quests.json 任务 id 重复：{quest_id}")
         seen.add(quest_id)
@@ -178,6 +329,10 @@ def load_quests() -> list[dict]:
                     f"内容配置 quests.json {quest_id} 的 rewards.relation 应为对象"
                 )
             _require_str(relation, "npc_id", "quests.json", index)
+            if relation["npc_id"] not in npc_ids:
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 奖励关系引用了未定义 NPC：{relation['npc_id']}"
+                )
             delta = relation.get("delta")
             if not isinstance(delta, int) or isinstance(delta, bool):
                 raise ContentConfigError(

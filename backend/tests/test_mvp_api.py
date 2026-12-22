@@ -16,10 +16,9 @@ from app.main import app
 from app.modules.xiuxian.models.xiuxian import Player
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
 from app.modules.xiuxian.services.move_service import (
-    BLOCKED_CELLS,
-    GRID_HEIGHT,
-    GRID_WIDTH,
     MoveService,
+    blocked_cells,
+    grid_size,
 )
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
@@ -82,9 +81,10 @@ def test_get_player_view_contract(repository: SqliteXiuxianRepository) -> None:
     body = response.json()
 
     assert body["id"] == "player_default"
-    assert body["map"]["width"] == GRID_WIDTH
-    assert body["map"]["height"] == GRID_HEIGHT
-    assert len(body["map"]["blocked"]) == len(BLOCKED_CELLS)
+    width, height = grid_size()
+    assert body["map"]["width"] == width
+    assert body["map"]["height"] == height
+    assert len(body["map"]["blocked"]) == len(blocked_cells())
     assert isinstance(body["nearby_npcs"], list)
     for npc in body["nearby_npcs"]:
         assert {"id", "name", "role", "x", "y", "current_goal", "relation"} <= set(npc)

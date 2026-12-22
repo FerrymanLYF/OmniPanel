@@ -1,0 +1,14 @@
+[
+  { "id": "realm_qi_1", "name": "炼气一层", "order": 1, "cultivation_required": 0 },
+  { "id": "realm_qi_2", "name": "炼气二层", "order": 2, "cultivation_required": 100 },
+  { "id": "realm_qi_3", "name": "炼气三层", "order": 3, "cultivation_required": 250 },
+  { "id": "realm_qi_4", "name": "炼气四层", "order": 4, "cultivation_required": 450 },
+  { "id": "realm_qi_5", "name": "炼气五层", "order": 5, "cultivation_required": 700 },
+  { "id": "realm_qi_6", "name": "炼气六层", "order": 6, "cultivation_required": 1000 },
+  { "id": "realm_qi_7", "name": "炼气七层", "order": 7, "cultivation_required": 1400 },
+  { "id": "realm_qi_8", "name": "炼气八层", "order": 8, "cultivation_required": 1900 },
+  { "id": "realm_qi_9", "name": "炼气九层", "order": 9, "cultivation_required": 2500 },
+  { "id": "realm_zhuji_1", "name": "筑基初期", "order": 10, "cultivation_required": 3200 },
+  { "id": "realm_zhuji_2", "name": "筑基中期", "order": 11, "cultivation_required": 4000 },
+  { "id": "realm_zhuji_3", "name": "筑基后期", "order": 12, "cultivation_required": 5000 }
+]

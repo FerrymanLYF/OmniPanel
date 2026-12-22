@@ -1,21 +1,34 @@
 """网格移动规则：新手村地图边界与阻挡校验（纯规则，不调用 LLM）。
 
-地图为 10×10 网格，坐标 x∈[0,9]、y∈[0,9]，网格外即越界。
-阻挡格为新手村内不可踏入的固定位置（丹炉、药田、村口石碑等）。
+地图尺寸与阻挡格来自 content/map.json，调整地图无需改服务代码；
+配置在进程内缓存一次，内容变更后重启生效（与内容外置约定一致）。
 """
 
 from __future__ import annotations
 
-GRID_WIDTH = 10
-GRID_HEIGHT = 10
+from functools import lru_cache
 
-BLOCKED_CELLS: frozenset[tuple[int, int]] = frozenset({
-    (3, 2),   # 丹炉
-    (3, 3),   # 丹炉区
-    (5, 5),   # 药田
-    (5, 6),   # 药田区
-    (7, 1),   # 村口石碑
-})
+from app.modules.xiuxian.services.content_loader import load_map
+
+
+@lru_cache(maxsize=1)
+def map_config() -> dict:
+    """地图配置缓存；校验失败会抛 ContentConfigError，启动即失败。"""
+    return load_map()
+
+
+def grid_size() -> tuple[int, int]:
+    """返回地图宽高（x 上界、y 上界，均为开区间）。"""
+    config = map_config()
+    return int(config["width"]), int(config["height"])
+
+
+def blocked_cells() -> frozenset[tuple[int, int]]:
+    """返回全部阻挡格坐标。"""
+    return frozenset(
+        (int(cell["x"]), int(cell["y"])) for cell in map_config()["blocked"]
+    )
+
 
 _VALID_DIRECTIONS = frozenset({(0, 1), (0, -1), (1, 0), (-1, 0)})
 
@@ -25,11 +38,12 @@ class MoveRuleError(ValueError):
 
 
 def is_in_bounds(x: int, y: int) -> bool:
-    return 0 <= x < GRID_WIDTH and 0 <= y < GRID_HEIGHT
+    width, height = grid_size()
+    return 0 <= x < width and 0 <= y < height
 
 
 def is_blocked(x: int, y: int) -> bool:
-    return (x, y) in BLOCKED_CELLS
+    return (x, y) in blocked_cells()
 
 
 def validate_direction(dx: int, dy: int) -> None:
@@ -50,7 +64,7 @@ def can_move(x: int, y: int, dx: int, dy: int) -> tuple[bool, int, int, str]:
 
 def blocked_cells_grid() -> list[list[int]]:
     """返回阻挡格坐标列表，供前端渲染地图。"""
-    return [list(cell) for cell in sorted(BLOCKED_CELLS)]
+    return [list(cell) for cell in sorted(blocked_cells())]
 
 
 class MoveService:

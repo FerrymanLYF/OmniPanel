@@ -10,13 +10,15 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
 from app.modules.xiuxian.models.xiuxian import Player
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.move_service import (
-    GRID_HEIGHT,
-    GRID_WIDTH,
     blocked_cells_grid,
+    grid_size,
 )
 
-# MVP 新手村为单一场景（10×10 全图），附近半径取整图对角线量级，保证 3 位 NPC 均可交互
-NEARBY_RADIUS = max(GRID_WIDTH, GRID_HEIGHT)
+
+def nearby_radius() -> int:
+    """MVP 新手村为单一场景，附近半径取整图对角线量级，保证 3 位 NPC 均可交互。"""
+    width, height = grid_size()
+    return max(width, height)
 
 
 class PlayerService:
@@ -33,7 +35,8 @@ class PlayerService:
         if player is None:
             return None
 
-        nearby = self._nearby_npcs(player)
+        width, height = grid_size()
+        nearby = self._nearby_npcs(player, nearby_radius())
         return PlayerViewDTO(
             id=player.id,
             name=player.name,
@@ -45,16 +48,16 @@ class PlayerService:
             task_progress=player.task_progress,
             nearby_npcs=nearby,
             map=MapMetaDTO(
-                width=GRID_WIDTH,
-                height=GRID_HEIGHT,
+                width=width,
+                height=height,
                 blocked=blocked_cells_grid(),
             ),
         )
 
-    def _nearby_npcs(self, player: Player) -> list[NpcBriefDTO]:
+    def _nearby_npcs(self, player: Player, radius: int) -> list[NpcBriefDTO]:
         result: list[NpcBriefDTO] = []
         for npc in self.repository.list_npcs():
-            if max(abs(npc.x - player.x), abs(npc.y - player.y)) > NEARBY_RADIUS:
+            if max(abs(npc.x - player.x), abs(npc.y - player.y)) > radius:
                 continue
             relation = self.repository.get_relation(player.id, npc.id)
             result.append(NpcBriefDTO.from_model(npc, relation, player_id=player.id))

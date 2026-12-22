@@ -19,6 +19,7 @@ from app.core.container import get_tick_service
 from app.modules.panel.controllers.panel_controller import router as panel_router
 from app.modules.xiuxian.controllers.xiuxian_controller import router as xiuxian_router
 from app.modules.xiuxian.controllers.xiuxian_controller import mvp_router as xiuxian_mvp_router
+from app.modules.xiuxian.services.content_loader import validate_content
 from app.modules.xiuxian.services.scheduler_state import SchedulerState
 
 settings = load_settings()
@@ -53,6 +54,9 @@ async def _startup_compensation() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # 内容配置启动校验：任一项缺失/非法即抛错，服务直接启动失败，不进入半可用状态
+    summary = validate_content()
+    logger.info("stage=startup content_validated=%s", summary)
     task: asyncio.Task | None = None
     await _startup_compensation()
     if settings.tick_enabled and settings.tick_interval_seconds > 0:

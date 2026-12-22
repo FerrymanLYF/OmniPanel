@@ -1,0 +1,38 @@
+[
+  {
+    "id": "npc_qinghe",
+    "name": "青禾",
+    "role": "丹房学徒",
+    "x": 4,
+    "y": 3,
+    "current_goal": "守着丹炉等开炉",
+    "personality": "话少，做事专注，不喜欢被打扰",
+    "anchor_type": "free",
+    "sect": null,
+    "parents": null
+  },
+  {
+    "id": "npc_shibo",
+    "name": "石伯",
+    "role": "守村武师",
+    "x": 2,
+    "y": 5,
+    "current_goal": "沿村口巡逻",
+    "personality": "嗓门大，讲规矩，对陌生人警惕",
+    "anchor_type": "free",
+    "sect": null,
+    "parents": null
+  },
+  {
+    "id": "npc_liuniang",
+    "name": "柳娘",
+    "role": "药田管事",
+    "x": 6,
+    "y": 6,
+    "current_goal": "清点今日采药收成",
+    "personality": "温和健谈，喜欢打听消息",
+    "anchor_type": "free",
+    "sect": null,
+    "parents": null
+  }
+]
