@@ -7,7 +7,7 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 - **面板模块（panel）**：用「定义对象 + 实例化对象」的方式，把小说中常见的系统面板（角色状态、系统信息、任务、技能/物品、警告、日志）抽象为可配置、可复用的可视化面板。
 - **真实修仙 OL（xiuxian）**：以 SQLite 世界状态为唯一权威源，NPC 为原生居民，LLM 只负责叙事表达，状态变更由后端规则计算；目前已完成模块化地基与只读投影，正在按排期推进 MVP。
 
-当前阶段（2026-12-22）：**M0–M3 已完成**（地基基线 → MVP 闭环 → 世界运行与内容），标签 `v0.1.0` / `v0.2.0`；修仙模块已可移动、对话、看世界动态、接任务、用背包与交易，M4（修炼/突破/战斗/魂穿）待推进。
+当前阶段（2026-12-22）：**M0–M4 已完成**（地基基线 → MVP 闭环 → 世界运行与内容 → 成长与冲突），标签 `v0.1.0` / `v0.2.0` / `v0.3.0`；修仙模块已可移动、对话、交易、接任务、修炼突破、战斗与魂穿，M5（多人一致性）待推进。
 
 ---
 
@@ -20,8 +20,9 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 | 修仙 / 后端地基 | 领域模块分层、SQLite 世界状态（players/npcs/relations/dialogues/world_events/items/inventory/shop_stock/quests/player_quests）、3 位 NPC 种子、LLM 叙事 Stub | ✅ 可用 |
 | 修仙 / MVP 闭环 | 玩家聚合、网格移动、对话与关系规则、tick 后台调度、事件游标与回放、面板投影 | ✅ 可用 |
 | 修仙 / 世界运行与内容 | 事件注册表与保留策略、对话记忆共享、背包/商店/交易事务、任务状态机与事件驱动进度、内容配置外置 + 启动校验 | ✅ 可用 |
-| 修仙 / 前端交互 | 地图与键盘移动、HUD、NPC 列表、对话（含记忆摘要）、背包、商店、任务、事件流（分页 + `tick_seq`） | ✅ 可用 |
-| M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ⌛️ 待实施 |
+| 修仙 / 成长与冲突 | 修为累积与每日上限、突破检定（种子可复算）与金手指、回合制战斗与战报、死亡池、魂穿状态机与短锁 | ✅ 可用 |
+| 修仙 / 前端交互 | 地图与键盘移动、HUD、NPC 列表、对话（含记忆摘要）、背包、商店、任务、事件流分页、修炼/战斗/魂穿面板 | ✅ 可用 |
+| M5 多人一致性 | 第二玩家接入、SQLite 并发加固、共享字段一致、幂等与限流 | ⌛️ 下一阶段 |
 
 > 完整排期见 [最小MVP详细排期表.md](docs/最小MVP详细排期表.md) 与 [项目整体排期表.md](docs/项目整体排期表.md)。
 
@@ -72,11 +73,11 @@ npm run dev
 ## 测试与构建
 
 ```bash
-# 后端测试（最近基线：78 passed）
+# 后端测试（最近基线：107 passed）
 cd backend
 python -m pytest tests -q
 
-# 前端生产构建（最近基线：50 modules，构建通过）
+# 前端生产构建（最近基线：53 modules，构建通过）
 cd frontend
 npm run build
 ```
@@ -106,7 +107,7 @@ OmniPanel/
 │  │     │  └─ dto/                  #   API 契约
 │  │     └─ xiuxian/                 # 修仙领域模块
 │  │        ├─ controllers/          #   /api/xiuxian/* 与 MVP 接口
-│  │        ├─ services/             #   player/move/talk/tick/event/inventory/trade/quest/panel 投影
+│  │        ├─ services/             #   player/move/talk/tick/event/inventory/trade/quest/cultivation/combat/death/possession/panel 投影
 │  │        ├─ repositories/         #   SQLite 仓储（短连接 + 显式事务）
 │  │        ├─ models/               #   Player/Npc/Relation/Dialogue/WorldEvent/Item/ShopStock/Quest
 │  │        ├─ content/              #   内容配置：npcs/player/map/realms/items/shops/quests.json
@@ -182,6 +183,17 @@ OmniPanel/
 | `GET` | `/api/quests/{pid}` | 任务列表（状态、进度、可接取/可交付标记） |
 | `POST` | `/api/quests/accept` | 接取任务（available → active） |
 | `POST` | `/api/quests/report` | 交付任务并结算奖励（active → completed） |
+| `GET` | `/api/cultivation/{pid}` | 修炼视图：修为、境界阈值、每日进度与金手指 |
+| `POST` | `/api/cultivate` | 修炼一次（收益与每日上限由后端结算） |
+| `POST` | `/api/breakthrough` | 突破境界（概率、掷点与随机种子落库可审计） |
+| `GET` | `/api/combat/{pid}` | 当前战斗（结构化战报与叙事文本分离） |
+| `POST` | `/api/combat/start` | 开始战斗（随机种子落库，可复算整场） |
+| `POST` | `/api/combat/action` | 战斗回合：攻击 / 防守 / 脱身 |
+| `GET` | `/api/dead-npcs` | 夺舍候选池（玩家击杀 + 有效世界日窗口） |
+| `GET` | `/api/possession/{pid}` | 魂穿状态与历史 |
+| `POST` | `/api/possession/enter` | 接管死亡躯体（先到先得 + 短锁 + 怀疑掷点） |
+| `POST` | `/api/possession/advance` | 推进魂穿状态（接管→代管→残魂） |
+| `POST` | `/api/possession/release` | 回归原生（残魂不可回归） |
 
 ---
 
@@ -211,8 +223,9 @@ OmniPanel/
 | M1 MVP 后端核心闭环 | 玩家、移动、对话、关系值、tick、事件、面板投影 | ✅ 已完成 |
 | M2 MVP 前端集成与验收 | 地图、移动、NPC 列表、对话 UI、HUD、事件轮询与 E2E 验收 | ✅ 已完成 |
 | M3 世界运行与内容 | 事件体系、对话记忆、背包/交易、任务状态机、内容外置 | ✅ 已完成（`v0.2.0`） |
-| M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ⌛️ 下一阶段 |
-| M5–M6 | 多人一致性、集成回归与发布 | ⌛️ 待开始 |
+| M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ✅ 已完成（`v0.3.0`） |
+| M5 多人一致性 | 第二玩家接入、SQLite 并发加固、幂等与限流 | ⌛️ 下一阶段 |
+| M6 集成回归与发布 | 全量回归、部署打包、备份恢复、观测与发布 | ⌛️ 待开始 |
 
 **文档索引**
 
@@ -239,6 +252,6 @@ OmniPanel/
 
 - 当前未接入登录与 RBAC；面板 `permissions` 字段仅作占位，敏感字段屏蔽逻辑尚未与真实鉴权联动。
 - 默认 LLM 为确定性 `stub`，不依赖外部网络；真实模型调用需在 `config.yaml` 切换 provider 并配置环境变量密钥。
-- 修仙模块尚无修炼/突破、战斗与死亡/魂穿，M4 落地后才形成完整成长闭环。
+- 修仙模块已具备修炼/突破、回合战斗、死亡池与魂穿状态机；魂穿的旧识怀疑检定目前只记录掷点，尚未接入叙事与关系惩罚。
 - SQLite 单文件方案面向本地 MVP，尚未做多玩家并发压测与 PostgreSQL 迁移（M5 计划内）。
 - 尚未提供云端部署打包、备份恢复脚本与生产级监控（M6 计划内）。
