@@ -1,14 +1,43 @@
-"""修仙模块表现层：仅编排本模块服务，通过 FastAPI 路由对外暴露数据。"""
+"""修仙模块表现层：编排本模块服务，通过 FastAPI 路由对外暴露数据。
+
+路由分两组：
+- `/api/xiuxian/*`：模块地基信息（health / npcs）；
+- `/api/*`：MVP 接口（player / move / talk / events / panel），路径以接口冻结表为准。
+"""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.container import get_npc_service
-from app.modules.xiuxian.dto.xiuxian_dto import NpcSummaryDTO, XiuxianModuleStatusDTO
+from app.core.container import (
+    get_move_service,
+    get_npc_service,
+    get_panel_projection_service,
+    get_player_service,
+    get_talk_service,
+    get_tick_service,
+)
+from app.modules.xiuxian.dto.xiuxian_dto import (
+    DialogueDTO,
+    EventDTO,
+    MoveRequestDTO,
+    MoveResultDTO,
+    NpcSummaryDTO,
+    PanelProjectionDTO,
+    PlayerViewDTO,
+    TalkRequestDTO,
+    TalkResultDTO,
+    XiuxianModuleStatusDTO,
+)
+from app.modules.xiuxian.services.move_service import MoveRuleError, MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
+from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
+from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.talk_service import TalkService
+from app.modules.xiuxian.services.tick_service import TickService
 
 router = APIRouter(prefix="/api/xiuxian", tags=["Xiuxian"])
+mvp_router = APIRouter(prefix="/api", tags=["Xiuxian MVP"])
 
 
 @router.get(
@@ -35,3 +64,106 @@ def list_npcs(
     service: NpcService = Depends(get_npc_service),
 ) -> list[NpcSummaryDTO]:
     return [NpcSummaryDTO.from_model(npc) for npc in service.list_npcs()]
+
+
+@mvp_router.get(
+    "/player/{player_id}",
+    response_model=PlayerViewDTO,
+    summary="获取玩家完整状态（地图、HUD、附近 NPC 的单一状态源）",
+)
+def get_player(
+    player_id: str,
+    service: PlayerService = Depends(get_player_service),
+) -> PlayerViewDTO:
+    view = service.build_view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return view
+
+
+@mvp_router.post(
+    "/move",
+    response_model=MoveResultDTO,
+    summary="网格移动（纯规则，不调用 LLM）",
+)
+def move(
+    payload: MoveRequestDTO,
+    service: MoveService = Depends(get_move_service),
+) -> MoveResultDTO:
+    try:
+        ok, player, reason = service.move(payload.player_id, payload.dx, payload.dy)
+    except MoveRuleError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if player is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return MoveResultDTO(
+        ok=ok,
+        player_id=player.id,
+        x=player.x,
+        y=player.y,
+        blocked=not ok,
+        message=reason,
+    )
+
+
+@mvp_router.post(
+    "/talk",
+    response_model=TalkResultDTO,
+    summary="与 NPC 对话（关系值由规则计算，叙事器只返回纯文本）",
+)
+def talk(
+    payload: TalkRequestDTO,
+    service: TalkService = Depends(get_talk_service),
+) -> TalkResultDTO:
+    result = service.talk(payload.player_id, payload.npc_id, payload.message)
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
+    return result
+
+
+@mvp_router.get(
+    "/events",
+    response_model=list[EventDTO],
+    summary="按事件 id 游标增量拉取世界事件",
+)
+def list_events(
+    since: int = Query(default=0, description="只返回 id 大于该值的事件"),
+    service: TickService = Depends(get_tick_service),
+) -> list[EventDTO]:
+    if since < 0:
+        raise HTTPException(status_code=400, detail="since 必须为非负整数")
+    events = service.list_events(since=since)
+    return [EventDTO.from_model(event) for event in events]
+
+
+@mvp_router.get(
+    "/dialogues",
+    response_model=list[DialogueDTO],
+    summary="读取与指定 NPC 的最近对话历史（MVP-25 对话历史以后端为准）",
+)
+def list_dialogues(
+    player_id: str = Query(description="玩家 id"),
+    npc_id: str = Query(description="NPC id"),
+    limit: int = Query(default=5, ge=1, le=20, description="最近 N 条"),
+    service: TalkService = Depends(get_talk_service),
+) -> list[DialogueDTO]:
+    dialogues = service.list_dialogues(player_id, npc_id, limit=limit)
+    if dialogues is None:
+        raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
+    return [DialogueDTO.from_model(item) for item in dialogues]
+
+
+@mvp_router.get(
+    "/panel/{player_id}",
+    response_model=PanelProjectionDTO,
+    summary="玩家面板投影（玩家、关系与任务进度）",
+)
+def get_panel_projection(
+    player_id: str,
+    service: PanelProjectionService = Depends(get_panel_projection_service),
+) -> PanelProjectionDTO:
+    projection = service.project(player_id)
+    if projection is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return projection

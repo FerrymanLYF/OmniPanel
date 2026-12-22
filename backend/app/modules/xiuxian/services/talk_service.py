@@ -1,0 +1,97 @@
+"""对话编排服务：规则算关系值，LLM 只做叙事，状态由代码写入。
+
+边界（docs/真实修仙ol.md §6）：
+- 读取玩家/NPC/关系/最近 5 条对话后交给叙事器；
+- 叙事器返回文本必须经 sanitize 过滤状态指令与超长内容；
+- relation_delta 由关键词规则计算，叙事器不参与数值决策；
+- 异常/超时统一回退 FALLBACK_REPLY，不解析 LLM 输出中的结构化指令。
+"""
+
+from __future__ import annotations
+
+from app.modules.xiuxian.dto.xiuxian_dto import TalkResultDTO
+from app.modules.xiuxian.models.xiuxian import Dialogue
+from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
+from app.modules.xiuxian.services.llm_narrator import (
+    FALLBACK_REPLY,
+    Narrator,
+    sanitize,
+)
+from app.modules.xiuxian.services.relation_service import (
+    RelationService,
+    compute_relation_delta,
+)
+
+RECENT_DIALOGUE_LIMIT = 5
+
+
+class TalkService:
+    """对话领域服务：编排叙事与规则，所有持久化经仓储完成。"""
+
+    def __init__(self, repository: XiuxianRepository, narrator: Narrator) -> None:
+        self.repository = repository
+        self.narrator = narrator
+        self.relation_service = RelationService(repository)
+
+    def talk(self, player_id: str, npc_id: str, message: str) -> TalkResultDTO | None:
+        """执行一次对话；玩家或 NPC 不存在时返回 None，由控制器转 404。"""
+        player = self.repository.get_player(player_id)
+        if player is None:
+            return None
+        npc = self.repository.get_npc(npc_id)
+        if npc is None:
+            return None
+
+        relation = self.repository.get_relation(player_id, npc_id)
+        recent = self.repository.list_dialogues(
+            player_id, npc_id, limit=RECENT_DIALOGUE_LIMIT
+        )
+        recent_lines = [
+            f"玩家：{item.player_msg}\n{npc.name}：{item.npc_reply}" for item in recent
+        ]
+
+        delta = compute_relation_delta(message)
+        reply = self._generate_reply(npc, message, relation.value, recent_lines)
+
+        self.repository.add_dialogue(
+            Dialogue(
+                player_id=player_id,
+                npc_id=npc_id,
+                player_msg=message,
+                npc_reply=reply,
+            )
+        )
+        self.relation_service.apply_delta(player_id, npc_id, delta)
+
+        npc.last_dialogue = {"player": message, "npc": reply}
+        self.repository.save_npc(npc)
+
+        return TalkResultDTO(
+            reply=reply,
+            state_changed=delta != 0,
+            relation_delta=delta,
+        )
+
+    def list_dialogues(
+        self, player_id: str, npc_id: str, limit: int = RECENT_DIALOGUE_LIMIT
+    ) -> list[Dialogue] | None:
+        """读取对话历史（按时间正序），供前端刷新后仍能复原；玩家/NPC 不存在返回 None。"""
+        if self.repository.get_player(player_id) is None:
+            return None
+        if self.repository.get_npc(npc_id) is None:
+            return None
+        return self.repository.list_dialogues(player_id, npc_id, limit=limit)
+
+    def _generate_reply(
+        self,
+        npc,
+        message: str,
+        relation_value: int,
+        recent_lines: list[str],
+    ) -> str:
+        """调用叙事器并过滤；任何异常都回退固定兜底文本，绝不落库 LLM 原始输出。"""
+        try:
+            raw = self.narrator.reply(npc, message, relation_value, recent_lines)
+        except Exception:
+            return FALLBACK_REPLY
+        return sanitize(raw)

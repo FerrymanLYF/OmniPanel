@@ -1,4 +1,4 @@
-"""OmniPanel FastAPI 入口：挂载各领域模块路由、CORS 与在线 Swagger。
+"""OmniPanel FastAPI 入口：挂载各领域模块路由、CORS、在线 Swagger 与世界节拍调度。
 
 模块化约定：各功能模块位于 app/modules/<module>/，模块之间不直接 import
 彼此的业务代码，数据交互统一通过 FastAPI 接口完成。
@@ -6,22 +6,54 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import load_settings
+from app.core.container import get_tick_service
 from app.modules.panel.controllers.panel_controller import router as panel_router
 from app.modules.xiuxian.controllers.xiuxian_controller import router as xiuxian_router
+from app.modules.xiuxian.controllers.xiuxian_controller import mvp_router as xiuxian_mvp_router
 
 settings = load_settings()
 
+
+async def _tick_loop(interval_seconds: int) -> None:
+    """周期性驱动世界节拍；单次异常不终止调度，重启后自动恢复。"""
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            await asyncio.to_thread(get_tick_service().run_tick)
+        except Exception:  # noqa: BLE001 - 调度循环不得因单次失败中断
+            continue
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task: asyncio.Task | None = None
+    if settings.tick_enabled and settings.tick_interval_seconds > 0:
+        task = asyncio.create_task(_tick_loop(settings.tick_interval_seconds))
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
 app = FastAPI(
     title="OmniPanel API",
-    description="OmniPanel 模块化后端接口：面板模块 + 真实修仙 OL 地基（在线 Swagger）",
+    description="OmniPanel 模块化后端接口：面板模块 + 真实修仙 OL（在线 Swagger）",
     version=settings.version,
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -34,3 +66,4 @@ app.add_middleware(
 
 app.include_router(panel_router)
 app.include_router(xiuxian_router)
+app.include_router(xiuxian_mvp_router)

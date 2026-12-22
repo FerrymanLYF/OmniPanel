@@ -1,9 +1,20 @@
-"""NPC 程序层领域服务：新手村 NPC 种子与附近查询（M1 对话闭环的数据基础）。"""
+"""修仙领域服务：新手村玩家与 NPC 种子、附近查询（M1 对话闭环的数据基础）。"""
 
 from __future__ import annotations
 
 from app.modules.xiuxian.models.xiuxian import Npc, Player
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
+
+DEFAULT_PLAYER = Player(
+    id="player_default",
+    name="林越",
+    x=1,
+    y=1,
+    realm="炼气一层",
+    stats={"str": 50, "agi": 50, "spi": 50, "luk": 50},
+    conditions=[],
+    task_progress=0,
+)
 
 DEFAULT_NPCS = [
     Npc(
@@ -43,12 +54,18 @@ class NpcService:
         self.repository = repository
 
     def ensure_seed(self) -> None:
-        """幂等种子：仅当 NPC 表为空时写入新手村默认 NPC。"""
+        """幂等种子：NPC 表为空时写入默认 NPC，玩家不存在时写入默认玩家。"""
+        self.ensure_player_seed()
         already_seeded = bool(self.repository.list_npcs())
         if already_seeded:
             return
         for npc in DEFAULT_NPCS:
             self.repository.save_npc(npc)
+
+    def ensure_player_seed(self) -> None:
+        """幂等玩家种子：仅当玩家不存在时写入默认玩家，不覆盖已有玩家。"""
+        if self.repository.get_player(DEFAULT_PLAYER.id) is None:
+            self.repository.save_player(DEFAULT_PLAYER)
 
     def list_npcs(self) -> list[Npc]:
         return self.repository.list_npcs()
