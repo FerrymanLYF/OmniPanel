@@ -123,6 +123,12 @@ CREATE TABLE IF NOT EXISTS player_quests (
     updated_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (player_id, quest_id)
 );
+CREATE TABLE IF NOT EXISTS player_daily (
+    player_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    cultivation INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (player_id, day)
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -130,6 +136,7 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("players", "hp", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "spirit_stones", "INTEGER NOT NULL DEFAULT 100"),
+    ("players", "cultivation", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 DEFAULT_TICK_SEQ = "0"
@@ -179,6 +186,8 @@ class XiuxianRepository(Protocol):
     ) -> PlayerQuest | None: ...
     def list_player_quests(self, player_id: str) -> list[PlayerQuest]: ...
     def save_player_quest(self, entry: PlayerQuest) -> None: ...
+    def get_daily_cultivation(self, player_id: str, day: str) -> int: ...
+    def add_daily_cultivation(self, player_id: str, day: str, amount: int) -> int: ...
     def list_events(
         self,
         since: int = 0,
@@ -306,9 +315,9 @@ class SqliteXiuxianRepository:
                 """
                 INSERT INTO players (
                     id, name, x, y, realm, stats, conditions, task_progress,
-                    hp, max_hp, spirit_stones
+                    hp, max_hp, spirit_stones, cultivation
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     x = excluded.x,
@@ -319,7 +328,8 @@ class SqliteXiuxianRepository:
                     task_progress = excluded.task_progress,
                     hp = excluded.hp,
                     max_hp = excluded.max_hp,
-                    spirit_stones = excluded.spirit_stones
+                    spirit_stones = excluded.spirit_stones,
+                    cultivation = excluded.cultivation
                 """,
                 (
                     player.id,
@@ -333,6 +343,7 @@ class SqliteXiuxianRepository:
                     player.hp,
                     player.max_hp,
                     player.spirit_stones,
+                    player.cultivation,
                 ),
             )
 
@@ -690,6 +701,33 @@ class SqliteXiuxianRepository:
                 ),
             )
 
+    # ------------------------------------------------------------------ 每日结算
+    def get_daily_cultivation(self, player_id: str, day: str) -> int:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT cultivation FROM player_daily WHERE player_id = ? AND day = ?",
+                (player_id, day),
+            ).fetchone()
+        return int(row["cultivation"]) if row else 0
+
+    def add_daily_cultivation(self, player_id: str, day: str, amount: int) -> int:
+        """累加当日修为并返回累计值，用于每日上限判定。"""
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO player_daily (player_id, day, cultivation)
+                VALUES (?, ?, ?)
+                ON CONFLICT(player_id, day) DO UPDATE SET
+                    cultivation = cultivation + excluded.cultivation
+                """,
+                (player_id, day, amount),
+            )
+            row = connection.execute(
+                "SELECT cultivation FROM player_daily WHERE player_id = ? AND day = ?",
+                (player_id, day),
+            ).fetchone()
+        return int(row["cultivation"])
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -858,6 +896,7 @@ class SqliteXiuxianRepository:
             hp=row["hp"],
             max_hp=row["max_hp"],
             spirit_stones=row["spirit_stones"],
+            cultivation=row["cultivation"],
         )
 
     @staticmethod

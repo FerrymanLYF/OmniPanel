@@ -77,6 +77,11 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "事件表按保留策略清理",
         "scope": "public",
     },
+    "cultivate": {
+        "version": 1,
+        "description": "玩家修炼并获得修为",
+        "scope": "private",
+    },
 }
 
 

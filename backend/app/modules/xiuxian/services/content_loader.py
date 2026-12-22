@@ -243,6 +243,24 @@ def load_player() -> dict:
     return payload
 
 
+def load_cultivation() -> dict:
+    """加载并校验修炼配置：每日上限与基础收益必须为正整数。"""
+    payload = _read_json("cultivation.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 cultivation.json 应为对象")
+    config = {
+        "daily_cap": _require_int(payload, "daily_cap", "cultivation.json", 0, minimum=1),
+        "base_gain": _require_int(payload, "base_gain", "cultivation.json", 0, minimum=1),
+        "spirit_divisor": _require_int(
+            payload, "spirit_divisor", "cultivation.json", 0, minimum=1
+        ),
+        "realm_bonus": _require_int(
+            payload, "realm_bonus", "cultivation.json", 0, minimum=0
+        ),
+    }
+    return config
+
+
 def validate_content() -> dict[str, int]:
     """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
 
@@ -255,6 +273,7 @@ def validate_content() -> dict[str, int]:
         "npcs": len(load_npcs()),
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
+        "cultivation_config": len(load_cultivation()),
     }
     load_player()
     return summary

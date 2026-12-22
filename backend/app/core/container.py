@@ -8,6 +8,7 @@ from app.core.config import Settings, load_settings
 from app.modules.panel.repositories.panel_repository import JsonPanelRepository
 from app.modules.panel.services.panel_service import PanelService
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
+from app.modules.xiuxian.services.cultivation_service import CultivationService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.llm_narrator import Narrator
@@ -108,6 +109,11 @@ def get_tick_service() -> TickService:
         retention_days=settings.event_retention_days,
         retention_max=settings.event_retention_max,
     )
+
+
+@lru_cache(maxsize=1)
+def get_cultivation_service() -> CultivationService:
+    return CultivationService(get_xiuxian_repository(), get_event_service())
 
 
 @lru_cache(maxsize=1)

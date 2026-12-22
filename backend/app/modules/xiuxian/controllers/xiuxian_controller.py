@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.container import (
+    get_cultivation_service,
     get_inventory_service,
     get_move_service,
     get_npc_service,
@@ -21,6 +22,8 @@ from app.core.container import (
     get_trade_service,
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
+    CultivateRequestDTO,
+    CultivationViewDTO,
     DialogueDTO,
     EventDTO,
     EventReplayDTO,
@@ -44,6 +47,10 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     TradeRequestDTO,
     TradeResultDTO,
     XiuxianModuleStatusDTO,
+)
+from app.modules.xiuxian.services.cultivation_service import (
+    CultivationError,
+    CultivationService,
 )
 from app.modules.xiuxian.services.inventory_service import (
     InventoryError,
@@ -364,6 +371,39 @@ def report_quest(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return QuestReportResultDTO(**result)
+
+
+@mvp_router.get(
+    "/cultivation/{player_id}",
+    response_model=CultivationViewDTO,
+    summary="读取修炼进度（修为、境界阈值与每日上限由后端计算）",
+)
+def get_cultivation(
+    player_id: str,
+    service: CultivationService = Depends(get_cultivation_service),
+) -> CultivationViewDTO:
+    view = service.view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return CultivationViewDTO(**view)
+
+
+@mvp_router.post(
+    "/cultivate",
+    response_model=CultivationViewDTO,
+    summary="修炼一次（收益与每日上限由后端规则结算）",
+)
+def cultivate(
+    payload: CultivateRequestDTO,
+    service: CultivationService = Depends(get_cultivation_service),
+) -> CultivationViewDTO:
+    try:
+        result = service.train(payload.player_id)
+    except CultivationError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return CultivationViewDTO(**result)
 
 
 @mvp_router.get(

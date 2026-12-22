@@ -21,6 +21,7 @@ class Player(BaseModel):
     hp: int = 100
     max_hp: int = 100
     spirit_stones: int = 100
+    cultivation: int = 0
 
 
 class Npc(BaseModel):

@@ -285,6 +285,28 @@ class QuestReportResultDTO(BaseModel):
     rewards: QuestRewardResultDTO
 
 
+class CultivationViewDTO(BaseModel):
+    """修炼投影：修为、境界阈值与每日进度全部由后端计算。"""
+
+    player_id: str
+    realm: str
+    order: int
+    cultivation: int
+    required: int
+    progress_percent: int
+    next_realm: str = ""
+    is_max_realm: bool = False
+    can_breakthrough: bool = False
+    daily_used: int = 0
+    daily_cap: int = 0
+    gained: int = 0
+    message: str = ""
+
+
+class CultivateRequestDTO(BaseModel):
+    player_id: str
+
+
 class PanelProjectionDTO(BaseModel):
     player_id: str
     name: str

@@ -81,6 +81,7 @@ def test_validate_content_reports_all_configs() -> None:
         "npcs": 3,
         "realms": 12,
         "blocked_cells": 5,
+        "cultivation_config": 4,
     }
 
 
