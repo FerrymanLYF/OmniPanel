@@ -155,8 +155,12 @@ def test_rate_limiter_window_recovers() -> None:
 def test_rate_limit_middleware_returns_429() -> None:
     limited = FastAPI()
 
-    @limited.get("/api/ping")
-    def ping() -> dict:
+    @limited.post("/api/write")
+    def write() -> dict:
+        return {"ok": True}
+
+    @limited.get("/api/read")
+    def read() -> dict:
         return {"ok": True}
 
     @limited.get("/api/xiuxian/health")
@@ -166,12 +170,14 @@ def test_rate_limit_middleware_returns_429() -> None:
     limited.add_middleware(RateLimitMiddleware, max_requests=2, window_seconds=60)
     client = TestClient(limited)
 
-    assert client.get("/api/ping").status_code == 200
-    assert client.get("/api/ping").status_code == 200
-    blocked = client.get("/api/ping")
+    assert client.post("/api/write").status_code == 200
+    assert client.post("/api/write").status_code == 200
+    blocked = client.post("/api/write")
     assert blocked.status_code == 429
     assert blocked.headers["Retry-After"]
     assert blocked.json()["detail"] == "请求过于频繁，请稍后再试"
 
-    # 健康检查不计入限流
+    # 只读轮询是高频安全请求，不计入写接口限流
+    for _ in range(5):
+        assert client.get("/api/read").status_code == 200
     assert client.get("/api/xiuxian/health").status_code == 200

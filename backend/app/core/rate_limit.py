@@ -1,7 +1,8 @@
 """请求限流：进程内滑动窗口，超限返回 429 并写可追踪日志。
 
 定位（docs/项目整体排期表.md M5-05）：
-- 保护写接口与世界节拍，避免单客户端刷接口拖慢所有玩家；
+- 保护写接口与世界节拍，避免单客户端刷写接口拖慢所有玩家；
+- 只对非安全方法（POST/PUT/PATCH/DELETE）计数，GET 轮询与投影读取不限流；
 - 单进程内存实现，多副本部署时由网关/Redis 承担（M6 部署项）；
 - 健康检查、文档与静态资源不计入限流。
 """
@@ -25,6 +26,7 @@ SKIPPED_PREFIXES = (
     "/openapi.json",
     "/api/xiuxian/health",
 )
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class RateLimiter:
@@ -65,7 +67,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.limiter = RateLimiter(max_requests, window_seconds)
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path.startswith(SKIPPED_PREFIXES):
+        # 只保护写接口：事件轮询与投影读取是只读高频请求，不应被限流误伤
+        if request.method in SAFE_METHODS or request.url.path.startswith(
+            SKIPPED_PREFIXES
+        ):
             return await call_next(request)
 
         client = request.client.host if request.client else "unknown"
