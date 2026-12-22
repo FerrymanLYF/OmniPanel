@@ -82,6 +82,7 @@ def test_validate_content_reports_all_configs() -> None:
         "realms": 12,
         "blocked_cells": 5,
         "cultivation_config": 1,
+        "death_config": 1,
     }
 
 

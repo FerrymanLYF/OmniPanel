@@ -298,6 +298,19 @@ def load_cultivation() -> dict:
     return config
 
 
+def load_death() -> dict:
+    """加载并校验死亡规则配置：世界日长度与夺舍池有效天数。"""
+    payload = _read_json("death.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 death.json 应为对象")
+    return {
+        "world_day_ticks": _require_int(
+            payload, "world_day_ticks", "death.json", 0, minimum=1
+        ),
+        "pool_days": _require_int(payload, "pool_days", "death.json", 0, minimum=1),
+    }
+
+
 def validate_content() -> dict[str, int]:
     """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
 
@@ -311,8 +324,10 @@ def validate_content() -> dict[str, int]:
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
         "cultivation_config": 1,
+        "death_config": 1,
     }
     load_cultivation()
+    load_death()
     load_player()
     return summary
 

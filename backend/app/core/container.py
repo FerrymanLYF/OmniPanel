@@ -10,6 +10,7 @@ from app.modules.panel.services.panel_service import PanelService
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
 from app.modules.xiuxian.services.combat_service import CombatService
 from app.modules.xiuxian.services.cultivation_service import CultivationService
+from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.llm_narrator import Narrator
@@ -116,6 +117,11 @@ def get_tick_service() -> TickService:
 @lru_cache(maxsize=1)
 def get_cultivation_service() -> CultivationService:
     return CultivationService(get_xiuxian_repository(), get_event_service())
+
+
+@lru_cache(maxsize=1)
+def get_death_service() -> DeathService:
+    return DeathService(get_xiuxian_repository())
 
 
 @lru_cache(maxsize=1)

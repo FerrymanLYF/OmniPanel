@@ -56,6 +56,8 @@ class TickService:
         tick_seq = self.scheduler_state.next_tick()
         events: list[WorldEvent] = []
         for npc in self.repository.list_npcs():
+            if not npc.is_alive:
+                continue
             try:
                 events.append(self._tick_one(npc, tick_seq))
             except Exception as error:  # noqa: BLE001 - 单 NPC 故障不得中断整轮节拍

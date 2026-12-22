@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.container import (
     get_combat_service,
     get_cultivation_service,
+    get_death_service,
     get_inventory_service,
     get_move_service,
     get_npc_service,
@@ -30,6 +31,8 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     CombatViewDTO,
     CultivateRequestDTO,
     CultivationViewDTO,
+    DeadNpcDTO,
+    DeathPoolDTO,
     DialogueDTO,
     EventDTO,
     EventReplayDTO,
@@ -59,6 +62,7 @@ from app.modules.xiuxian.services.cultivation_service import (
     CultivationError,
     CultivationService,
 )
+from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.inventory_service import (
     InventoryError,
     InventoryService,
@@ -480,6 +484,20 @@ def act_combat(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return CombatViewDTO(**result)
+
+
+@mvp_router.get(
+    "/dead-npcs",
+    response_model=DeathPoolDTO,
+    summary="夺舍候选池（玩家击杀且在有效世界日内的 NPC）",
+)
+def list_dead_npcs(
+    within_days: int | None = Query(
+        default=None, ge=1, le=30, description="临时收窄窗口（世界日）"
+    ),
+    service: DeathService = Depends(get_death_service),
+) -> DeathPoolDTO:
+    return DeathPoolDTO(**service.pool(within_days))
 
 
 @mvp_router.get(

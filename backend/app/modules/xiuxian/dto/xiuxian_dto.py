@@ -58,6 +58,7 @@ class NpcBriefDTO(BaseModel):
     relation: RelationBriefDTO
     memory_summary: str = ""
     has_shop: bool = False
+    status: str = "alive"
 
     @classmethod
     def from_model(
@@ -73,6 +74,7 @@ class NpcBriefDTO(BaseModel):
             relation=RelationBriefDTO.from_model("", npc.id, relation),
             memory_summary=(npc.last_dialogue or {}).get(player_id, ""),
             has_shop=has_shop,
+            status=npc.status,
         )
 
 
@@ -359,6 +361,28 @@ class CombatStartRequestDTO(BaseModel):
 class CombatActionRequestDTO(BaseModel):
     player_id: str
     action: Literal["attack", "defend", "flee"]
+
+
+class DeadNpcDTO(BaseModel):
+    npc_id: str
+    name: str
+    role: str = ""
+    x: int
+    y: int
+    died_tick: int
+    died_day: int
+    killer_type: str
+    killer_id: str | None = None
+    age_ticks: int
+
+
+class DeathPoolDTO(BaseModel):
+    current_tick: int
+    current_day: int
+    world_day_ticks: int
+    window_days: int
+    window_ticks: int
+    npcs: list[DeadNpcDTO] = Field(default_factory=list)
 
 
 class PanelProjectionDTO(BaseModel):
