@@ -35,6 +35,8 @@ function attitudeClass(attitude) {
           <div class="xiuxian-hud-meta">
             <span class="xiuxian-hud-realm">{{ player.realm }}</span>
             <span class="xiuxian-hud-coord">({{ player.x }}, {{ player.y }})</span>
+            <span v-if="panel" class="xiuxian-hud-coord">气血 {{ panel.hp }}/{{ panel.max_hp }}</span>
+            <span v-if="panel" class="xiuxian-hud-coord">灵石 {{ panel.spirit_stones }}</span>
           </div>
         </div>
       </div>

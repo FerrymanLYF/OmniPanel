@@ -20,9 +20,11 @@ from app.modules.xiuxian.services.move_service import (
     blocked_cells,
     grid_size,
 )
+from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
 from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.trade_service import TradeService
 
 
 @pytest.fixture()
@@ -91,6 +93,19 @@ def test_get_player_view_contract(repository: SqliteXiuxianRepository) -> None:
         assert {"npc_id", "value", "attitude"} <= set(npc["relation"])
 
     assert client.get("/api/player/ghost").status_code == 404
+
+
+def test_nearby_npcs_mark_shop(repository: SqliteXiuxianRepository) -> None:
+    TradeService(repository, InventoryService(repository)).sync_content()
+    client = _client(repository)
+
+    body = client.get("/api/player/player_default").json()
+    shops = {npc["id"]: npc["has_shop"] for npc in body["nearby_npcs"]}
+    assert shops == {
+        "npc_liuniang": True,
+        "npc_qinghe": True,
+        "npc_shibo": False,
+    }
 
 
 def test_move_legal_and_blocked_cases(repository: SqliteXiuxianRepository) -> None:

@@ -155,13 +155,26 @@ def list_events(
     before: int | None = Query(
         default=None, ge=1, description="只返回 id 小于该值的事件（用于加载更多历史）"
     ),
+    tail: bool = Query(
+        default=False, description="返回最近 limit 条（事件流首屏，仍按 id 升序）"
+    ),
     service: TickService = Depends(get_tick_service),
 ) -> list[EventDTO]:
     if since < 0:
         raise HTTPException(status_code=400, detail="since 必须为非负整数")
-    events = service.repository.list_events(
-        since=since, limit=limit, before=before
-    )
+    if tail:
+        latest = service.repository.latest_event_id()
+        events = (
+            service.repository.list_events(
+                since=since, limit=limit, before=latest + 1
+            )
+            if latest
+            else []
+        )
+    else:
+        events = service.repository.list_events(
+            since=since, limit=limit, before=before
+        )
     return [EventDTO.from_model(event) for event in events]
 
 

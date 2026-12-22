@@ -5,7 +5,7 @@ defineProps({
   loading: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['select', 'talk'])
+const emit = defineEmits(['select', 'talk', 'shop'])
 
 const ATTITUDE_CLASS = {
   友善: 'is-friendly',
@@ -48,7 +48,15 @@ function attitudeClass(attitude) {
           class="xiuxian-hud-relation"
           :class="attitudeClass(npc.relation.attitude)"
         >{{ npc.relation.attitude }} · {{ npc.relation.value }}</span>
-        <button class="xiuxian-btn" type="button" @click.stop="emit('talk', npc.id)">对话</button>
+        <div class="xiuxian-npc-actions">
+          <button
+            v-if="npc.has_shop"
+            class="xiuxian-btn"
+            type="button"
+            @click.stop="emit('shop', npc.id)"
+          >交易</button>
+          <button class="xiuxian-btn" type="button" @click.stop="emit('talk', npc.id)">对话</button>
+        </div>
       </div>
     </article>
   </div>

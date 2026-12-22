@@ -60,6 +60,20 @@ def test_unregistered_event_type_is_rejected(
     assert repository.list_events() == []
 
 
+def test_events_tail_returns_latest_page(
+    repository: SqliteXiuxianRepository,
+) -> None:
+    ids = _seed_events(repository, 30)
+    client = _client(repository)
+
+    response = client.get("/api/events?tail=true&limit=10")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == ids[-10:]
+
+    older = client.get(f"/api/events?before={ids[-10]}&limit=10")
+    assert [item["id"] for item in older.json()] == ids[-20:-10]
+
+
 def test_event_pagination_cursor_is_stable(
     repository: SqliteXiuxianRepository,
 ) -> None:

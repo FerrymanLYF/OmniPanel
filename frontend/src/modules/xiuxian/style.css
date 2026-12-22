@@ -801,3 +801,192 @@
   }
 }
 
+/* ---------- M3 背包 / 商店 / 任务 ---------- */
+
+.xiuxian-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.xiuxian-npc-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.xiuxian-chat-memory {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(91, 140, 255, 0.08);
+  border: 1px solid rgba(91, 140, 255, 0.28);
+}
+
+.xiuxian-chat-memory p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #cfe0ff;
+}
+
+.xiuxian-item-list,
+.xiuxian-quest-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xiuxian-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(38, 51, 82, 0.75);
+  background: rgba(19, 26, 46, 0.9);
+}
+
+.xiuxian-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.xiuxian-item-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.xiuxian-item-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.xiuxian-item-qty {
+  font-size: 12px;
+  color: var(--changed);
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.xiuxian-item-desc {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.xiuxian-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.xiuxian-quest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(38, 51, 82, 0.75);
+  background: rgba(19, 26, 46, 0.9);
+}
+
+.xiuxian-quest.is-active {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.xiuxian-quest.is-completed {
+  border-color: rgba(74, 222, 128, 0.4);
+  background: rgba(74, 222, 128, 0.06);
+}
+
+.xiuxian-quest.is-failed {
+  border-color: rgba(248, 113, 113, 0.35);
+  opacity: 0.75;
+}
+
+.xiuxian-quest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.xiuxian-quest-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.xiuxian-quest-status {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.xiuxian-quest-status.is-active {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fcd34d;
+}
+
+.xiuxian-quest-status.is-completed {
+  border-color: rgba(74, 222, 128, 0.5);
+  background: rgba(74, 222, 128, 0.12);
+  color: #86efac;
+}
+
+.xiuxian-quest-status.is-failed {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.1);
+  color: #fca5a5;
+}
+
+.xiuxian-quest-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.xiuxian-quest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.xiuxian-quest-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.xiuxian-events-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.xiuxian-event-tick {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+}
+
+.xiuxian-shop {
+  width: min(560px, 100%);
+}
+
+

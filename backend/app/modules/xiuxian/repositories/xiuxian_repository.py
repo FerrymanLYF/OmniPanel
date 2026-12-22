@@ -186,6 +186,7 @@ class XiuxianRepository(Protocol):
         before: int | None = None,
         until: int | None = None,
     ) -> list[WorldEvent]: ...
+    def latest_event_id(self) -> int: ...
     def prune_events(
         self,
         keep_days: int = 7,
@@ -757,6 +758,14 @@ class SqliteXiuxianRepository:
         if before is not None and limit is not None:
             events.reverse()
         return events
+
+    def latest_event_id(self) -> int:
+        """当前最大事件 id；0 表示事件表为空。"""
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT COALESCE(MAX(id), 0) AS max_id FROM world_events"
+            ).fetchone()
+        return int(row["max_id"])
 
     def prune_events(
         self,

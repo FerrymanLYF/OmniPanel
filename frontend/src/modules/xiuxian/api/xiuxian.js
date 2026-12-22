@@ -45,9 +45,13 @@ export function talkToNpc(playerId, npcId, message) {
   return post('/talk', { player_id: playerId, npc_id: npcId, message })
 }
 
-/** 按事件 id 游标增量拉取世界事件 */
-export function getEvents(since = 0) {
-  return request(`/events?since=${encodeURIComponent(since)}`)
+/** 按事件 id 游标增量拉取世界事件；before 向前翻页，tail 取最近一页（首屏） */
+export function getEvents(since = 0, { limit, before, tail } = {}) {
+  const query = new URLSearchParams({ since: String(since) })
+  if (limit) query.set('limit', String(limit))
+  if (before) query.set('before', String(before))
+  if (tail) query.set('tail', 'true')
+  return request(`/events?${query.toString()}`)
 }
 
 /** 面板投影：关系与任务进度由后端给出，前端不自行计算 */
@@ -63,4 +67,48 @@ export function getDialogues(playerId, npcId, limit = 5) {
     limit: String(limit),
   })
   return request(`/dialogues?${query.toString()}`)
+}
+
+/** 背包视图：气血、灵石与物品数量全部来自后端 */
+export function getInventory(playerId) {
+  return request(`/inventory/${encodeURIComponent(playerId)}`)
+}
+
+/** 使用物品：效果由后端结算并落库 */
+export function useItem(playerId, itemId, quantity = 1) {
+  return post('/inventory/use', { player_id: playerId, item_id: itemId, quantity })
+}
+
+/** 丢弃物品：数量不足时后端拒绝 */
+export function dropItem(playerId, itemId, quantity = 1) {
+  return post('/inventory/drop', { player_id: playerId, item_id: itemId, quantity })
+}
+
+/** 商店视图：价格与库存来自后端 */
+export function getShop(npcId) {
+  return request(`/shop/${encodeURIComponent(npcId)}`)
+}
+
+/** 买卖与赠送：后端单事务结算，前端只刷新结果 */
+export function trade(playerId, npcId, itemId, quantity, direction) {
+  return post('/trade', {
+    player_id: playerId,
+    npc_id: npcId,
+    item_id: itemId,
+    quantity,
+    direction,
+  })
+}
+
+/** 任务列表：状态、进度与能否接取/交付全部由后端计算 */
+export function getQuests(playerId) {
+  return request(`/quests/${encodeURIComponent(playerId)}`)
+}
+
+export function acceptQuest(playerId, questId) {
+  return post('/quests/accept', { player_id: playerId, quest_id: questId })
+}
+
+export function reportQuest(playerId, questId) {
+  return post('/quests/report', { player_id: playerId, quest_id: questId })
 }

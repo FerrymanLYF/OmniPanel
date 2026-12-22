@@ -57,9 +57,12 @@ class NpcBriefDTO(BaseModel):
     current_goal: str
     relation: RelationBriefDTO
     memory_summary: str = ""
+    has_shop: bool = False
 
     @classmethod
-    def from_model(cls, npc: Npc, relation, player_id: str = "") -> "NpcBriefDTO":
+    def from_model(
+        cls, npc: Npc, relation, player_id: str = "", has_shop: bool = False
+    ) -> "NpcBriefDTO":
         return cls(
             id=npc.id,
             name=npc.name,
@@ -69,6 +72,7 @@ class NpcBriefDTO(BaseModel):
             current_goal=npc.current_goal,
             relation=RelationBriefDTO.from_model("", npc.id, relation),
             memory_summary=(npc.last_dialogue or {}).get(player_id, ""),
+            has_shop=has_shop,
         )
 
 

@@ -74,6 +74,11 @@ function submit() {
         <p>{{ npc.current_goal || '暂无明确目标' }}</p>
       </div>
 
+      <div v-if="npc && npc.memory_summary" class="xiuxian-chat-memory">
+        <span class="xiuxian-npc-goal-label">TA 记得</span>
+        <p>{{ npc.memory_summary }}</p>
+      </div>
+
       <div ref="listEl" class="xiuxian-chat-body">
         <div v-if="loadingHistory" class="xiuxian-placeholder">正在读取对话记录…</div>
         <div v-else-if="!history.length" class="xiuxian-placeholder">还没有对话，先说点什么吧</div>
