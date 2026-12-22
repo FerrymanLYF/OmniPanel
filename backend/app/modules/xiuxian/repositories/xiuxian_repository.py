@@ -12,6 +12,8 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterator, Protocol
@@ -30,6 +32,10 @@ from app.modules.xiuxian.models.xiuxian import (
     WorldEvent,
 )
 from app.modules.xiuxian.services.event_registry import ensure_registered
+
+# 写事务遇到锁冲突时的重试次数与退避基准（配合 busy_timeout，防止瞬时 BUSY 变成 500）
+LOCK_RETRIES = 3
+LOCK_BACKOFF_SECONDS = 0.05
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -282,18 +288,43 @@ class XiuxianRepository(Protocol):
 class SqliteXiuxianRepository:
     """基于标准库 sqlite3 的单文件实现；写入使用显式事务，读操作使用短连接。"""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, busy_timeout_ms: int = 5000) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._tx: sqlite3.Connection | None = None
+        self.busy_timeout_ms = busy_timeout_ms
+        # 事务连接必须线程隔离：容器里是单例仓储，多线程共享实例时不能串连接
+        self._local = threading.local()
         self.ensure_schema()
+
+    @property
+    def _tx(self) -> sqlite3.Connection | None:
+        return getattr(self._local, "connection", None)
+
+    @_tx.setter
+    def _tx(self, connection: sqlite3.Connection | None) -> None:
+        self._local.connection = connection
 
     def _connect(self) -> sqlite3.Connection:
         # isolation_level=None：交给显式 BEGIN/COMMIT 控制，避免隐式事务与 BEGIN IMMEDIATE 冲突
-        connection = sqlite3.connect(self.db_path, isolation_level=None)
+        connection = sqlite3.connect(
+            self.db_path, isolation_level=None, timeout=self.busy_timeout_ms / 1000
+        )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
+        # WAL 允许读不阻塞写；busy_timeout 让并发写在锁释放后自动重试而不是立刻报错
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute(f"PRAGMA busy_timeout = {self.busy_timeout_ms}")
+        connection.execute("PRAGMA synchronous = NORMAL")
         return connection
+
+    def journal_mode(self) -> str:
+        """当前数据库日志模式（并发自检用，正常应为 wal）。"""
+        connection = self._connect()
+        try:
+            row = connection.execute("PRAGMA journal_mode").fetchone()
+            return str(row[0]).lower()
+        finally:
+            connection.close()
 
     @contextlib.contextmanager
     def _cursor(self) -> Iterator[sqlite3.Connection]:
@@ -313,13 +344,25 @@ class SqliteXiuxianRepository:
 
     @contextlib.contextmanager
     def transaction(self) -> Iterator[None]:
-        """跨多表写入的显式事务（BEGIN IMMEDIATE），异常整体回滚。"""
+        """跨多表写入的显式事务（BEGIN IMMEDIATE），异常整体回滚。
+
+        并发写锁冲突时按短退避重试若干次，避免瞬时 SQLITE_BUSY 直接冒泡成 500。
+        """
         if self._tx is not None:
             # 已在外层事务中，直接并入，避免嵌套事务
             yield
             return
         connection = self._connect()
-        connection.execute("BEGIN IMMEDIATE")
+        for attempt in range(LOCK_RETRIES):
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                break
+            except sqlite3.OperationalError as error:
+                locked = "locked" in str(error).lower() or "busy" in str(error).lower()
+                if not locked or attempt == LOCK_RETRIES - 1:
+                    connection.close()
+                    raise
+                time.sleep(LOCK_BACKOFF_SECONDS * (attempt + 1))
         self._tx = connection
         try:
             yield
