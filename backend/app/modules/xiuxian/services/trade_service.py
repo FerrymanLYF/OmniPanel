@@ -100,8 +100,11 @@ class TradeService:
             player = self.repository.get_player(player_id)
             if player is None:
                 return None
-            if self.repository.get_npc(npc_id) is None:
+            npc = self.repository.get_npc(npc_id)
+            if npc is None:
                 raise TradeError("NPC 不存在")
+            if npc.status != "alive":
+                raise TradeError("对方已经不在了")
             item = self.repository.get_item(item_id)
             if item is None:
                 raise TradeError(f"物品不存在：{item_id}")

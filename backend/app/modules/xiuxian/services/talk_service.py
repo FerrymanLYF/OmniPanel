@@ -30,6 +30,10 @@ from app.modules.xiuxian.services.relation_service import (
 RECENT_DIALOGUE_LIMIT = 5
 
 
+class TalkError(ValueError):
+    """对话规则违规（如对方已故），由控制器转 400。"""
+
+
 class TalkService:
     """对话领域服务：编排叙事与规则，所有持久化经仓储完成。"""
 
@@ -53,6 +57,9 @@ class TalkService:
         npc = self.repository.get_npc(npc_id)
         if npc is None:
             return None
+        # 死亡状态是世界共享事实：任一玩家击杀后，其他玩家也不能再对话
+        if npc.status != "alive":
+            raise TalkError("对方已经不在了")
 
         relation = self.repository.get_relation(player_id, npc_id)
         recent_lines = build_memory_lines(

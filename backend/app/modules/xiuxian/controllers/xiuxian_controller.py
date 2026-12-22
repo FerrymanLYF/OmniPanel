@@ -83,7 +83,7 @@ from app.modules.xiuxian.services.possession_service import (
     PossessionService,
 )
 from app.modules.xiuxian.services.quest_service import QuestError, QuestService
-from app.modules.xiuxian.services.talk_service import TalkService
+from app.modules.xiuxian.services.talk_service import TalkError, TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeError, TradeService
 
@@ -196,7 +196,10 @@ def talk(
     payload: TalkRequestDTO,
     service: TalkService = Depends(get_talk_service),
 ) -> TalkResultDTO:
-    result = service.talk(payload.player_id, payload.npc_id, payload.message)
+    try:
+        result = service.talk(payload.player_id, payload.npc_id, payload.message)
+    except TalkError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     if result is None:
         raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
     return result
