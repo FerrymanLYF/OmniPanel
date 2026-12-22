@@ -1,0 +1,26 @@
+[
+  {
+    "id": "item_heal_pill",
+    "name": "回气丹",
+    "kind": "consumable",
+    "description": "服下后恢复 30 点气血",
+    "stackable": true,
+    "effect": { "type": "heal", "value": 30 }
+  },
+  {
+    "id": "item_spirit_herb",
+    "name": "灵草",
+    "kind": "material",
+    "description": "药田常见的灵草，可作炼丹材料",
+    "stackable": true,
+    "effect": {}
+  },
+  {
+    "id": "item_jade_token",
+    "name": "青玉牌",
+    "kind": "misc",
+    "description": "新手村发放的身份玉牌，不可叠加",
+    "stackable": false,
+    "effect": {}
+  }
+]

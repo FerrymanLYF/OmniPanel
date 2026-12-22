@@ -8,6 +8,8 @@ from app.core.config import Settings, load_settings
 from app.modules.panel.repositories.panel_repository import JsonPanelRepository
 from app.modules.panel.services.panel_service import PanelService
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
+from app.modules.xiuxian.services.event_service import EventService
+from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.llm_narrator import Narrator
 from app.modules.xiuxian.services.llm_provider import create_narrator
 from app.modules.xiuxian.services.move_service import MoveService
@@ -57,8 +59,22 @@ def get_player_service() -> PlayerService:
 
 
 @lru_cache(maxsize=1)
+def get_event_service() -> EventService:
+    return EventService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_inventory_service() -> InventoryService:
+    service = InventoryService(get_xiuxian_repository(), get_event_service())
+    service.sync_content()
+    get_npc_service()  # 确保默认玩家已种子，背包再发初始物品
+    service.ensure_seed()
+    return service
+
+
+@lru_cache(maxsize=1)
 def get_move_service() -> MoveService:
-    return MoveService(get_xiuxian_repository())
+    return MoveService(get_xiuxian_repository(), get_event_service())
 
 
 @lru_cache(maxsize=1)
@@ -68,7 +84,9 @@ def get_relation_service() -> RelationService:
 
 @lru_cache(maxsize=1)
 def get_talk_service() -> TalkService:
-    return TalkService(get_xiuxian_repository(), get_narrator())
+    return TalkService(
+        get_xiuxian_repository(), get_narrator(), get_event_service()
+    )
 
 
 @lru_cache(maxsize=1)

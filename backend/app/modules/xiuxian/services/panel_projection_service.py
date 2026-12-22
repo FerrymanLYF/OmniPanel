@@ -6,7 +6,11 @@
 
 from __future__ import annotations
 
-from app.modules.xiuxian.dto.xiuxian_dto import PanelProjectionDTO, RelationViewDTO
+from app.modules.xiuxian.dto.xiuxian_dto import (
+    InventoryItemDTO,
+    PanelProjectionDTO,
+    RelationViewDTO,
+)
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.llm_narrator import attitude_label
 
@@ -42,5 +46,27 @@ class PanelProjectionService:
             stats=player.stats,
             conditions=player.conditions,
             task_progress=player.task_progress,
+            hp=player.hp,
+            max_hp=player.max_hp,
+            spirit_stones=player.spirit_stones,
             relations=relations,
+            inventory=self._project_inventory(player_id),
         )
+
+    def _project_inventory(self, player_id: str) -> list[InventoryItemDTO]:
+        items: list[InventoryItemDTO] = []
+        for entry in self.repository.list_inventory(player_id):
+            item = self.repository.get_item(entry.item_id)
+            if item is None:
+                continue
+            items.append(
+                InventoryItemDTO(
+                    item_id=item.id,
+                    name=item.name,
+                    kind=item.kind,
+                    description=item.description,
+                    quantity=entry.quantity,
+                    effect=item.effect,
+                )
+            )
+        return items

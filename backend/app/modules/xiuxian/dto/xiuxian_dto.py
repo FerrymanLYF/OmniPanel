@@ -157,6 +157,48 @@ class EventReplayDTO(BaseModel):
     events: list[EventDTO]
 
 
+class InventoryItemDTO(BaseModel):
+    item_id: str
+    name: str
+    kind: str
+    description: str = ""
+    quantity: int
+    effect: dict = Field(default_factory=dict)
+
+
+class InventoryViewDTO(BaseModel):
+    player_id: str
+    hp: int
+    max_hp: int
+    spirit_stones: int
+    items: list[InventoryItemDTO] = Field(default_factory=list)
+
+
+class InventoryUseRequestDTO(BaseModel):
+    player_id: str
+    item_id: str
+    quantity: int = Field(default=1, ge=1, le=99)
+
+
+class InventoryUseResultDTO(BaseModel):
+    ok: bool
+    hp: int
+    max_hp: int
+    remaining: int
+    message: str
+
+
+class InventoryDropRequestDTO(BaseModel):
+    player_id: str
+    item_id: str
+    quantity: int = Field(default=1, ge=1, le=99)
+
+
+class InventoryDropResultDTO(BaseModel):
+    ok: bool
+    remaining: int
+
+
 class RelationViewDTO(BaseModel):
     npc_id: str
     value: int
@@ -172,4 +214,8 @@ class PanelProjectionDTO(BaseModel):
     stats: dict[str, int]
     conditions: list[dict[str, str]]
     task_progress: int
+    hp: int = 100
+    max_hp: int = 100
+    spirit_stones: int = 0
     relations: list[RelationViewDTO]
+    inventory: list[InventoryItemDTO] = Field(default_factory=list)

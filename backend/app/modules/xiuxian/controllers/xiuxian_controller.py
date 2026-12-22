@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.container import (
+    get_inventory_service,
     get_move_service,
     get_npc_service,
     get_panel_projection_service,
@@ -21,6 +22,11 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     DialogueDTO,
     EventDTO,
     EventReplayDTO,
+    InventoryDropRequestDTO,
+    InventoryDropResultDTO,
+    InventoryUseRequestDTO,
+    InventoryUseResultDTO,
+    InventoryViewDTO,
     MoveRequestDTO,
     MoveResultDTO,
     NpcSummaryDTO,
@@ -29,6 +35,10 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     TalkRequestDTO,
     TalkResultDTO,
     XiuxianModuleStatusDTO,
+)
+from app.modules.xiuxian.services.inventory_service import (
+    InventoryError,
+    InventoryService,
 )
 from app.modules.xiuxian.services.move_service import MoveRuleError, MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
@@ -188,9 +198,64 @@ def list_dialogues(
 
 
 @mvp_router.get(
+    "/inventory/{player_id}",
+    response_model=InventoryViewDTO,
+    summary="读取玩家背包（物品与数量全部来自后端）",
+)
+def get_inventory(
+    player_id: str,
+    service: InventoryService = Depends(get_inventory_service),
+) -> InventoryViewDTO:
+    view = service.view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return InventoryViewDTO(**view)
+
+
+@mvp_router.post(
+    "/inventory/use",
+    response_model=InventoryUseResultDTO,
+    summary="使用物品（效果由后端结算并落库）",
+)
+def use_inventory_item(
+    payload: InventoryUseRequestDTO,
+    service: InventoryService = Depends(get_inventory_service),
+) -> InventoryUseResultDTO:
+    try:
+        result = service.use(
+            payload.player_id, payload.item_id, payload.quantity
+        )
+    except InventoryError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return InventoryUseResultDTO(**result)
+
+
+@mvp_router.post(
+    "/inventory/drop",
+    response_model=InventoryDropResultDTO,
+    summary="丢弃物品（数量不足拒绝，扣到 0 自动清理）",
+)
+def drop_inventory_item(
+    payload: InventoryDropRequestDTO,
+    service: InventoryService = Depends(get_inventory_service),
+) -> InventoryDropResultDTO:
+    try:
+        result = service.drop(
+            payload.player_id, payload.item_id, payload.quantity
+        )
+    except InventoryError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return InventoryDropResultDTO(**result)
+
+
+@mvp_router.get(
     "/panel/{player_id}",
     response_model=PanelProjectionDTO,
-    summary="玩家面板投影（玩家、关系与任务进度）",
+    summary="玩家面板投影（玩家、关系、背包与任务进度）",
 )
 def get_panel_projection(
     player_id: str,

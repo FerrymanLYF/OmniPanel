@@ -18,6 +18,8 @@ from typing import Iterator, Protocol
 
 from app.modules.xiuxian.models.xiuxian import (
     Dialogue,
+    InventoryEntry,
+    Item,
     Npc,
     Player,
     Relation,
@@ -75,6 +77,20 @@ CREATE TABLE IF NOT EXISTS world_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS items (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'misc',
+    description TEXT NOT NULL DEFAULT '',
+    stackable INTEGER NOT NULL DEFAULT 1,
+    effect TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS inventory (
+    player_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (player_id, item_id)
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -111,6 +127,14 @@ class XiuxianRepository(Protocol):
         self, player_id: str, npc_id: str, limit: int = 5
     ) -> list[Dialogue]: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
+    def upsert_item(self, item: Item) -> None: ...
+    def get_item(self, item_id: str) -> Item | None: ...
+    def list_items(self) -> list[Item]: ...
+    def get_inventory_entry(
+        self, player_id: str, item_id: str
+    ) -> InventoryEntry | None: ...
+    def list_inventory(self, player_id: str) -> list[InventoryEntry]: ...
+    def save_inventory_entry(self, entry: InventoryEntry) -> None: ...
     def list_events(
         self,
         since: int = 0,
@@ -398,6 +422,95 @@ class SqliteXiuxianRepository:
             for row in reversed(rows)
         ]
 
+    # ------------------------------------------------------------------ 物品与背包
+    def upsert_item(self, item: Item) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO items (id, name, kind, description, stackable, effect)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    kind = excluded.kind,
+                    description = excluded.description,
+                    stackable = excluded.stackable,
+                    effect = excluded.effect
+                """,
+                (
+                    item.id,
+                    item.name,
+                    item.kind,
+                    item.description,
+                    1 if item.stackable else 0,
+                    json.dumps(item.effect, ensure_ascii=False),
+                ),
+            )
+
+    def get_item(self, item_id: str) -> Item | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM items WHERE id = ?", (item_id,)
+            ).fetchone()
+        return self._row_to_item(row) if row else None
+
+    def list_items(self) -> list[Item]:
+        with self._cursor() as connection:
+            rows = connection.execute("SELECT * FROM items ORDER BY id").fetchall()
+        return [self._row_to_item(row) for row in rows]
+
+    def get_inventory_entry(
+        self, player_id: str, item_id: str
+    ) -> InventoryEntry | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM inventory WHERE player_id = ? AND item_id = ?",
+                (player_id, item_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return InventoryEntry(
+            player_id=row["player_id"],
+            item_id=row["item_id"],
+            quantity=row["quantity"],
+        )
+
+    def list_inventory(self, player_id: str) -> list[InventoryEntry]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM inventory
+                WHERE player_id = ? AND quantity > 0
+                ORDER BY item_id
+                """,
+                (player_id,),
+            ).fetchall()
+        return [
+            InventoryEntry(
+                player_id=row["player_id"],
+                item_id=row["item_id"],
+                quantity=row["quantity"],
+            )
+            for row in rows
+        ]
+
+    def save_inventory_entry(self, entry: InventoryEntry) -> None:
+        with self._cursor() as connection:
+            if entry.quantity <= 0:
+                connection.execute(
+                    "DELETE FROM inventory WHERE player_id = ? AND item_id = ?",
+                    (entry.player_id, entry.item_id),
+                )
+                return
+            connection.execute(
+                """
+                INSERT INTO inventory (player_id, item_id, quantity)
+                VALUES (?, ?, ?)
+                ON CONFLICT(player_id, item_id) DO UPDATE SET
+                    quantity = excluded.quantity
+                """,
+                (entry.player_id, entry.item_id, entry.quantity),
+            )
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -497,6 +610,17 @@ class SqliteXiuxianRepository:
         return removed
 
     # ------------------------------------------------------------------ 行映射
+    @staticmethod
+    def _row_to_item(row: sqlite3.Row) -> Item:
+        return Item(
+            id=row["id"],
+            name=row["name"],
+            kind=row["kind"],
+            description=row["description"],
+            stackable=bool(row["stackable"]),
+            effect=json.loads(row["effect"]),
+        )
+
     @staticmethod
     def _row_to_player(row: sqlite3.Row) -> Player:
         return Player(

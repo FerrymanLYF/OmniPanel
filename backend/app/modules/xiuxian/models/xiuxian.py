@@ -59,3 +59,22 @@ class WorldEvent(BaseModel):
     type: str
     payload: dict[str, Any] = Field(default_factory=dict)
     created_at: str = ""
+
+
+class Item(BaseModel):
+    """物品定义（来自 content/items.json，落库后作为运行时权威）。"""
+
+    id: str
+    name: str
+    kind: str = "misc"
+    description: str = ""
+    stackable: bool = True
+    effect: dict[str, Any] = Field(default_factory=dict)
+
+
+class InventoryEntry(BaseModel):
+    """背包条目：数量恒为非负整数，由服务层规则保证。"""
+
+    player_id: str
+    item_id: str
+    quantity: int = 0
