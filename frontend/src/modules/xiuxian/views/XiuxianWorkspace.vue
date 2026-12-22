@@ -5,6 +5,7 @@ import {
   advancePossession,
   breakthrough,
   combatAction,
+  createPlayer,
   cultivate,
   dropItem,
   enterPossession,
@@ -17,6 +18,7 @@ import {
   getInventory,
   getPanel,
   getPlayer,
+  getPlayers,
   getPossession,
   getQuests,
   getShop,
@@ -40,7 +42,9 @@ import CultivationPanel from '../components/CultivationPanel.vue'
 import CombatPanel from '../components/CombatPanel.vue'
 import PossessionPanel from '../components/PossessionPanel.vue'
 
-const PLAYER_ID = 'player_default'
+const playerId = ref('player_default')
+const players = ref([])
+const playerBusy = ref(false)
 const POLL_INTERVAL = 5000
 const MAX_POLL_BACKOFF = 30000
 const EVENTS_PAGE = 50
@@ -114,19 +118,57 @@ async function loadHealth() {
   }
 }
 
+async function loadPlayers() {
+  try {
+    players.value = await getPlayers()
+    if (!players.value.some((item) => item.id === playerId.value)) {
+      playerId.value = players.value[0]?.id || playerId.value
+    }
+  } catch {
+    players.value = []
+  }
+}
+
+async function switchPlayer(nextId) {
+  if (!nextId || nextId === playerId.value) return
+  playerId.value = nextId
+  selectedNpcId.value = ''
+  chatOpen.value = false
+  shopOpen.value = false
+  combatOpen.value = false
+  combatView.value = null
+  notice.value = ''
+  await Promise.all([loadAll(), loadLatestEvents()])
+}
+
+async function createNewPlayer() {
+  if (playerBusy.value) return
+  playerBusy.value = true
+  try {
+    const created = await createPlayer(`散修${players.value.length + 1}`)
+    await loadPlayers()
+    await switchPlayer(created.id)
+    notice.value = `已创建角色：${created.name}`
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    playerBusy.value = false
+  }
+}
+
 async function loadAll() {
   loading.value = true
   error.value = ''
   try {
     const [playerData, panelData, inventoryData, questData, cultivationData, combatData, possessionData, poolData] =
       await Promise.all([
-        getPlayer(PLAYER_ID),
-        getPanel(PLAYER_ID),
-        getInventory(PLAYER_ID),
-        getQuests(PLAYER_ID),
-        getCultivation(PLAYER_ID),
-        getCombat(PLAYER_ID),
-        getPossession(PLAYER_ID),
+        getPlayer(playerId.value),
+        getPanel(playerId.value),
+        getInventory(playerId.value),
+        getQuests(playerId.value),
+        getCultivation(playerId.value),
+        getCombat(playerId.value),
+        getPossession(playerId.value),
         getDeadNpcs(),
       ])
     player.value = playerData
@@ -159,7 +201,7 @@ async function doMove(dx, dy) {
   moving.value = true
   notice.value = ''
   try {
-    const result = await movePlayer(PLAYER_ID, dx, dy)
+    const result = await movePlayer(playerId.value, dx, dy)
     if (!result.ok) notice.value = result.message || '无法移动到该位置'
     await loadAll()
   } catch (err) {
@@ -180,7 +222,7 @@ async function loadHistory() {
   }
   loadingHistory.value = true
   try {
-    history.value = await getDialogues(PLAYER_ID, selectedNpcId.value, 5)
+    history.value = await getDialogues(playerId.value, selectedNpcId.value, 5)
     chatError.value = ''
   } catch (err) {
     chatError.value = err.message
@@ -207,7 +249,7 @@ async function sendMessage(text) {
   sending.value = true
   chatError.value = ''
   try {
-    await talkToNpc(PLAYER_ID, selectedNpcId.value, text)
+    await talkToNpc(playerId.value, selectedNpcId.value, text)
     sentCount.value += 1
     await loadHistory()
     // 记忆摘要与关系都由后端更新，统一全量刷新，不做前端局部推算
@@ -250,7 +292,7 @@ async function doTrade(direction, itemId) {
   shopBusy.value = true
   shopError.value = ''
   try {
-    const result = await trade(PLAYER_ID, shopNpcId.value, itemId, 1, direction)
+    const result = await trade(playerId.value, shopNpcId.value, itemId, 1, direction)
     notice.value = result.message
     await Promise.all([loadShop(), loadAll()])
   } catch (err) {
@@ -265,7 +307,7 @@ async function useInventoryItem(itemId) {
   inventoryBusy.value = itemId
   inventoryError.value = ''
   try {
-    const result = await useItem(PLAYER_ID, itemId, 1)
+    const result = await useItem(playerId.value, itemId, 1)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -280,7 +322,7 @@ async function dropInventoryItem(itemId) {
   inventoryBusy.value = itemId
   inventoryError.value = ''
   try {
-    const result = await dropItem(PLAYER_ID, itemId, 1)
+    const result = await dropItem(playerId.value, itemId, 1)
     notice.value = `已丢弃，剩余 ${result.remaining}`
     await loadAll()
   } catch (err) {
@@ -295,7 +337,7 @@ async function acceptQuestById(questId) {
   questBusyId.value = questId
   questError.value = ''
   try {
-    await acceptQuest(PLAYER_ID, questId)
+    await acceptQuest(playerId.value, questId)
     notice.value = '任务已接取'
     await loadAll()
   } catch (err) {
@@ -310,7 +352,7 @@ async function reportQuestById(questId) {
   questBusyId.value = questId
   questError.value = ''
   try {
-    const result = await reportQuest(PLAYER_ID, questId)
+    const result = await reportQuest(playerId.value, questId)
     const stones = result.rewards?.spirit_stones || 0
     const items = (result.rewards?.items || []).map((item) => `${item.item_id}×${item.quantity}`).join(' ')
     notice.value = `任务交付：灵石 +${stones}${items ? ` · ${items}` : ''}`
@@ -327,7 +369,7 @@ async function doTrain() {
   cultivationBusy.value = true
   cultivationError.value = ''
   try {
-    const result = await cultivate(PLAYER_ID)
+    const result = await cultivate(playerId.value)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -342,7 +384,7 @@ async function doBreakthrough() {
   cultivationBusy.value = true
   cultivationError.value = ''
   try {
-    const result = await breakthrough(PLAYER_ID)
+    const result = await breakthrough(playerId.value)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -357,7 +399,7 @@ async function startFight(npcId) {
   combatBusy.value = true
   combatError.value = ''
   try {
-    combatView.value = await startCombat(PLAYER_ID, npcId)
+    combatView.value = await startCombat(playerId.value, npcId)
     combatOpen.value = true
   } catch (err) {
     combatError.value = err.message
@@ -372,7 +414,7 @@ async function actInCombat(action) {
   combatBusy.value = true
   combatError.value = ''
   try {
-    combatView.value = await combatAction(PLAYER_ID, action)
+    combatView.value = await combatAction(playerId.value, action)
     if (combatView.value.finished) {
       notice.value = `战斗结束：${combatView.value.status}`
       await loadAll()
@@ -394,7 +436,7 @@ async function doPossessionEnter(npcId) {
   possessionBusy.value = true
   possessionError.value = ''
   try {
-    const result = await enterPossession(PLAYER_ID, npcId)
+    const result = await enterPossession(playerId.value, npcId)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -409,7 +451,7 @@ async function doPossessionAdvance() {
   possessionBusy.value = true
   possessionError.value = ''
   try {
-    const result = await advancePossession(PLAYER_ID)
+    const result = await advancePossession(playerId.value)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -424,7 +466,7 @@ async function doPossessionRelease() {
   possessionBusy.value = true
   possessionError.value = ''
   try {
-    const result = await releasePossession(PLAYER_ID)
+    const result = await releasePossession(playerId.value)
     notice.value = result.message
     await loadAll()
   } catch (err) {
@@ -519,7 +561,7 @@ function onWindowKeydown(event) {
 }
 
 onMounted(async () => {
-  await Promise.all([loadAll(), loadHealth(), loadLatestEvents()])
+  await Promise.all([loadPlayers(), loadAll(), loadHealth(), loadLatestEvents()])
   polling = true
   pollEvents()
   window.addEventListener('keydown', onWindowKeydown)
@@ -546,6 +588,19 @@ onBeforeUnmount(() => {
         </div>
         <div class="xiuxian-header-actions">
           <span v-if="health" class="xiuxian-badge">{{ health.status }} · {{ health.npc_count }} 位村民</span>
+          <label class="xiuxian-player-switch">
+            <span>角色</span>
+            <select
+              :value="playerId"
+              :disabled="playerBusy || !players.length"
+              @change="switchPlayer($event.target.value)"
+            >
+              <option v-for="item in players" :key="item.id" :value="item.id">{{ item.name }}</option>
+            </select>
+          </label>
+          <button class="xiuxian-btn" type="button" :disabled="playerBusy" @click="createNewPlayer">
+            新增角色
+          </button>
           <button class="xiuxian-btn" type="button" :disabled="loading" @click="loadAll">
             {{ loading ? '载入中…' : '刷新' }}
           </button>

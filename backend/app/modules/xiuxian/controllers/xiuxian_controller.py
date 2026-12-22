@@ -32,6 +32,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     CombatViewDTO,
     CultivateRequestDTO,
     CultivationViewDTO,
+    CreatePlayerRequestDTO,
     DeadNpcDTO,
     DeathPoolDTO,
     DialogueDTO,
@@ -46,6 +47,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     MoveResultDTO,
     NpcSummaryDTO,
     PanelProjectionDTO,
+    PlayerSummaryDTO,
     PlayerViewDTO,
     PossessionActionRequestDTO,
     PossessionEnterRequestDTO,
@@ -75,7 +77,7 @@ from app.modules.xiuxian.services.inventory_service import (
 from app.modules.xiuxian.services.move_service import MoveRuleError, MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
-from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.player_service import PlayerError, PlayerService
 from app.modules.xiuxian.services.possession_service import (
     PossessionError,
     PossessionService,
@@ -113,6 +115,35 @@ def list_npcs(
     service: NpcService = Depends(get_npc_service),
 ) -> list[NpcSummaryDTO]:
     return [NpcSummaryDTO.from_model(npc) for npc in service.list_npcs()]
+
+
+@mvp_router.get(
+    "/players",
+    response_model=list[PlayerSummaryDTO],
+    summary="玩家列表（只含公共字段，按 id 隔离后续所有请求）",
+)
+def list_players(
+    service: PlayerService = Depends(get_player_service),
+) -> list[PlayerSummaryDTO]:
+    return service.list_players()
+
+
+@mvp_router.post(
+    "/players",
+    response_model=PlayerSummaryDTO,
+    summary="创建新玩家（按内容模板初始化出生点、属性与初始背包）",
+)
+def create_player(
+    payload: CreatePlayerRequestDTO,
+    service: PlayerService = Depends(get_player_service),
+    inventory: InventoryService = Depends(get_inventory_service),
+) -> PlayerSummaryDTO:
+    try:
+        summary = service.create_player(payload.name)
+    except PlayerError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    inventory.ensure_seed(summary.id)
+    return summary
 
 
 @mvp_router.get(

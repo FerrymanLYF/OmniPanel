@@ -61,32 +61,36 @@ class TalkService:
 
         delta = compute_relation_delta(message)
         reply = self._generate_reply(npc, message, relation.value, recent_lines)
-
-        self.repository.add_dialogue(
-            Dialogue(
-                player_id=player_id,
-                npc_id=npc_id,
-                player_msg=message,
-                npc_reply=reply,
-            )
-        )
-        self.relation_service.apply_delta(player_id, npc_id, delta)
-
         summary = summarize_turn(message, reply)
-        npc.last_dialogue = merge_memory_summary(
-            npc.last_dialogue, player_id, summary
-        )
-        self.repository.save_npc(npc)
 
-        self.events.emit(
-            "talk",
-            {
-                "player_id": player_id,
-                "npc_id": npc_id,
-                "relation_delta": delta,
-            },
-            player_id=player_id,
-        )
+        # 写阶段统一进事务；NPC 记忆在事务内重读后合并，避免并发对话互相覆盖摘要
+        with self.repository.transaction():
+            self.repository.add_dialogue(
+                Dialogue(
+                    player_id=player_id,
+                    npc_id=npc_id,
+                    player_msg=message,
+                    npc_reply=reply,
+                )
+            )
+            self.relation_service.apply_delta(player_id, npc_id, delta)
+
+            latest_npc = self.repository.get_npc(npc_id)
+            if latest_npc is not None:
+                latest_npc.last_dialogue = merge_memory_summary(
+                    latest_npc.last_dialogue, player_id, summary
+                )
+                self.repository.save_npc(latest_npc)
+
+            self.events.emit(
+                "talk",
+                {
+                    "player_id": player_id,
+                    "npc_id": npc_id,
+                    "relation_delta": delta,
+                },
+                player_id=player_id,
+            )
 
         return TalkResultDTO(
             reply=reply,

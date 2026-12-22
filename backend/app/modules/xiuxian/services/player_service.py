@@ -1,18 +1,32 @@
-"""玩家聚合服务：组装玩家完整状态、附近 NPC 与地图元数据（M1 单一状态源）。"""
+"""玩家聚合服务：组装玩家完整状态、附近 NPC 与地图元数据（M1 单一状态源）。
+
+M5-01 追加多玩家接入：列表、按模板创建（出生点/属性来自 content/player.json），
+所有查询与变更都以 player_id 为隔离键，不存在跨玩家读取。
+"""
 
 from __future__ import annotations
+
+import uuid
 
 from app.modules.xiuxian.dto.xiuxian_dto import (
     MapMetaDTO,
     NpcBriefDTO,
+    PlayerSummaryDTO,
     PlayerViewDTO,
 )
 from app.modules.xiuxian.models.xiuxian import Player
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
+from app.modules.xiuxian.services.content_loader import load_player
 from app.modules.xiuxian.services.move_service import (
     blocked_cells_grid,
     grid_size,
 )
+
+NAME_MAX_LENGTH = 16
+
+
+class PlayerError(ValueError):
+    """玩家创建规则违规（重名、名称长度非法等）。"""
 
 
 def nearby_radius() -> int:
@@ -29,6 +43,37 @@ class PlayerService:
 
     def get_player(self, player_id: str) -> Player | None:
         return self.repository.get_player(player_id)
+
+    # ------------------------------------------------------------------ 多玩家
+    def list_players(self) -> list[PlayerSummaryDTO]:
+        """玩家列表：只暴露名字、境界与位置等公共字段。"""
+        return [
+            PlayerSummaryDTO.from_model(player)
+            for player in self.repository.list_players()
+        ]
+
+    def create_player(self, name: str | None = None) -> PlayerSummaryDTO:
+        """按内容模板创建新玩家；重名或名称超长抛 PlayerError。"""
+        template = load_player()
+        candidate = (name or "").strip()
+        if candidate and len(candidate) > NAME_MAX_LENGTH:
+            raise PlayerError(f"名字不得超过 {NAME_MAX_LENGTH} 个字符")
+        if candidate and any(
+            player.name == candidate for player in self.repository.list_players()
+        ):
+            raise PlayerError("已有同名修士，请换一个名字")
+        if not candidate:
+            candidate = f"散修{len(self.repository.list_players()) + 1}"
+
+        player = Player(**template).model_copy(
+            update={
+                "id": f"player_{uuid.uuid4().hex[:8]}",
+                "name": candidate,
+                "cultivation": 0,
+            }
+        )
+        self.repository.save_player(player)
+        return PlayerSummaryDTO.from_model(player)
 
     def build_view(self, player_id: str) -> PlayerViewDTO | None:
         player = self.repository.get_player(player_id)

@@ -79,27 +79,34 @@ class MoveService:
         self.events = events
 
     def move(self, player_id: str, dx: int, dy: int):
-        """执行移动，返回 (是否成功, 玩家, 原因)。非法方向抛 MoveRuleError。"""
+        """执行移动，返回 (是否成功, 玩家, 原因)。非法方向抛 MoveRuleError。
+
+        读-改-写必须在一个写事务内完成，否则并发移动会基于旧坐标互相覆盖（丢写）。
+        """
         validate_direction(dx, dy)
         player = self.repository.get_player(player_id)
         if player is None:
             return False, None, "玩家不存在"
         if self.repository.get_active_combat(player_id) is not None:
             return False, player, "战斗中无法移动"
-        can, target_x, target_y, reason = can_move(player.x, player.y, dx, dy)
-        if not can:
-            return False, player, reason
-        origin = (player.x, player.y)
-        player.x, player.y = target_x, target_y
-        self.repository.save_player(player)
-        self.events.emit(
-            "player_move",
-            {
-                "player_id": player_id,
-                "from": list(origin),
-                "to": [player.x, player.y],
-            },
-            player_id=player_id,
-        )
+        with self.repository.transaction():
+            player = self.repository.get_player(player_id)
+            if player is None:
+                return False, None, "玩家不存在"
+            can, target_x, target_y, reason = can_move(player.x, player.y, dx, dy)
+            if not can:
+                return False, player, reason
+            origin = (player.x, player.y)
+            player.x, player.y = target_x, target_y
+            self.repository.save_player(player)
+            self.events.emit(
+                "player_move",
+                {
+                    "player_id": player_id,
+                    "from": list(origin),
+                    "to": [player.x, player.y],
+                },
+                player_id=player_id,
+            )
         return True, player, ""
 

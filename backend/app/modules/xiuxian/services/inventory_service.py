@@ -104,7 +104,7 @@ class InventoryService:
         quantity: int = 1,
         silent: bool = False,
     ) -> InventoryEntry:
-        """发放物品；不可叠加物品最多持有 1 件。"""
+        """发放物品；不可叠加物品最多持有 1 件。读-改-写同事务，避免并发丢写。"""
         if quantity <= 0:
             raise InventoryError("数量必须为正整数")
         item = self.repository.get_item(item_id)
@@ -113,28 +113,29 @@ class InventoryService:
         if self.repository.get_player(player_id) is None:
             raise InventoryError("玩家不存在")
 
-        entry = self.repository.get_inventory_entry(player_id, item_id)
-        current = entry.quantity if entry else 0
-        new_quantity = current + quantity
-        if not item.stackable and new_quantity > 1:
-            raise InventoryError(f"{item.name} 不可叠加")
+        with self.repository.transaction():
+            entry = self.repository.get_inventory_entry(player_id, item_id)
+            current = entry.quantity if entry else 0
+            new_quantity = current + quantity
+            if not item.stackable and new_quantity > 1:
+                raise InventoryError(f"{item.name} 不可叠加")
 
-        saved = InventoryEntry(
-            player_id=player_id, item_id=item_id, quantity=new_quantity
-        )
-        self.repository.save_inventory_entry(saved)
-        if not silent:
-            self.events.emit(
-                "inventory_gain",
-                {
-                    "player_id": player_id,
-                    "item_id": item_id,
-                    "name": item.name,
-                    "quantity": quantity,
-                    "total": new_quantity,
-                },
-                player_id=player_id,
+            saved = InventoryEntry(
+                player_id=player_id, item_id=item_id, quantity=new_quantity
             )
+            self.repository.save_inventory_entry(saved)
+            if not silent:
+                self.events.emit(
+                    "inventory_gain",
+                    {
+                        "player_id": player_id,
+                        "item_id": item_id,
+                        "name": item.name,
+                        "quantity": quantity,
+                        "total": new_quantity,
+                    },
+                    player_id=player_id,
+                )
         return saved
 
     def use(self, player_id: str, item_id: str, quantity: int = 1) -> dict | None:
@@ -147,44 +148,49 @@ class InventoryService:
         item = self.repository.get_item(item_id)
         if item is None:
             raise InventoryError(f"物品不存在：{item_id}")
-        entry = self.repository.get_inventory_entry(player_id, item_id)
-        if entry is None or entry.quantity < quantity:
-            raise InventoryError("背包数量不足")
-        if item.kind != "consumable":
-            raise InventoryError(f"{item.name} 不可使用")
 
-        effect_type = str(item.effect.get("type", ""))
-        value = int(item.effect.get("value", 0))
-        if effect_type == "heal":
-            player.hp = min(player.max_hp, player.hp + value * quantity)
-            message = f"{item.name} 生效，气血恢复 {value * quantity} 点"
-        elif effect_type == "buff":
-            for _ in range(quantity):
-                player.conditions.append(
-                    {"type": "buff", "name": item.name, "value": str(value)}
+        with self.repository.transaction():
+            player = self.repository.get_player(player_id)
+            if player is None:
+                return None
+            entry = self.repository.get_inventory_entry(player_id, item_id)
+            if entry is None or entry.quantity < quantity:
+                raise InventoryError("背包数量不足")
+            if item.kind != "consumable":
+                raise InventoryError(f"{item.name} 不可使用")
+
+            effect_type = str(item.effect.get("type", ""))
+            value = int(item.effect.get("value", 0))
+            if effect_type == "heal":
+                player.hp = min(player.max_hp, player.hp + value * quantity)
+                message = f"{item.name} 生效，气血恢复 {value * quantity} 点"
+            elif effect_type == "buff":
+                for _ in range(quantity):
+                    player.conditions.append(
+                        {"type": "buff", "name": item.name, "value": str(value)}
+                    )
+                message = f"{item.name} 生效，获得增益状态"
+            else:
+                raise InventoryError(f"{item.name} 暂无可结算效果")
+
+            remaining = entry.quantity - quantity
+            self.repository.save_inventory_entry(
+                InventoryEntry(
+                    player_id=player_id, item_id=item_id, quantity=remaining
                 )
-            message = f"{item.name} 生效，获得增益状态"
-        else:
-            raise InventoryError(f"{item.name} 暂无可结算效果")
-
-        remaining = entry.quantity - quantity
-        self.repository.save_inventory_entry(
-            InventoryEntry(
-                player_id=player_id, item_id=item_id, quantity=remaining
             )
-        )
-        self.repository.save_player(player)
-        self.events.emit(
-            "inventory_use",
-            {
-                "player_id": player_id,
-                "item_id": item_id,
-                "quantity": quantity,
-                "effect": effect_type,
-                "hp": player.hp,
-            },
-            player_id=player_id,
-        )
+            self.repository.save_player(player)
+            self.events.emit(
+                "inventory_use",
+                {
+                    "player_id": player_id,
+                    "item_id": item_id,
+                    "quantity": quantity,
+                    "effect": effect_type,
+                    "hp": player.hp,
+                },
+                player_id=player_id,
+            )
         return {
             "ok": True,
             "hp": player.hp,
@@ -199,24 +205,26 @@ class InventoryService:
             raise InventoryError("数量必须为正整数")
         if self.repository.get_player(player_id) is None:
             return None
-        entry = self.repository.get_inventory_entry(player_id, item_id)
-        if entry is None or entry.quantity < quantity:
-            raise InventoryError("背包数量不足")
 
-        remaining = entry.quantity - quantity
-        self.repository.save_inventory_entry(
-            InventoryEntry(
-                player_id=player_id, item_id=item_id, quantity=remaining
+        with self.repository.transaction():
+            entry = self.repository.get_inventory_entry(player_id, item_id)
+            if entry is None or entry.quantity < quantity:
+                raise InventoryError("背包数量不足")
+
+            remaining = entry.quantity - quantity
+            self.repository.save_inventory_entry(
+                InventoryEntry(
+                    player_id=player_id, item_id=item_id, quantity=remaining
+                )
             )
-        )
-        self.events.emit(
-            "inventory_drop",
-            {
-                "player_id": player_id,
-                "item_id": item_id,
-                "quantity": quantity,
-                "remaining": remaining,
-            },
-            player_id=player_id,
-        )
+            self.events.emit(
+                "inventory_drop",
+                {
+                    "player_id": player_id,
+                    "item_id": item_id,
+                    "quantity": quantity,
+                    "remaining": remaining,
+                },
+                player_id=player_id,
+            )
         return {"ok": True, "remaining": remaining}

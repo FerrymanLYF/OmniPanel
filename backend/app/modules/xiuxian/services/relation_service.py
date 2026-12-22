@@ -60,10 +60,14 @@ class RelationService:
         return self.repository.get_relation(player_id, npc_id)
 
     def apply_delta(self, player_id: str, npc_id: str, delta: int) -> Relation:
-        """按增量更新关系值（裁剪到 0–100），写入态度标签并返回更新后的关系。"""
-        relation = self.repository.get_relation(player_id, npc_id)
-        new_value = clamp_value(relation.value + delta)
-        relation.value = new_value
-        relation.tags = [attitude_label(new_value)]
-        self.repository.save_relation(relation)
+        """按增量更新关系值（裁剪到 0–100），写入态度标签并返回更新后的关系。
+
+        读-改-写放在同一写事务内，避免并发对话基于旧值互相覆盖。
+        """
+        with self.repository.transaction():
+            relation = self.repository.get_relation(player_id, npc_id)
+            new_value = clamp_value(relation.value + delta)
+            relation.value = new_value
+            relation.tags = [attitude_label(new_value)]
+            self.repository.save_relation(relation)
         return relation

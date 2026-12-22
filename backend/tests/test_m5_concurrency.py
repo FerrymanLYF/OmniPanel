@@ -30,26 +30,31 @@ def test_wal_mode_is_enabled(tmp_path: Path) -> None:
 def test_concurrent_moves_do_not_lock_or_lose_writes(tmp_path: Path) -> None:
     db_path, repository = _prepare(tmp_path)
 
-    def worker(player_id: str, rounds: int) -> int:
+    def worker(player_id: str, rounds: int) -> tuple[int, int]:
         local = SqliteXiuxianRepository(db_path)
         service = MoveService(local)
         succeeded = 0
+        dx_sum = 0
         for index in range(rounds):
             dx, dy = (1, 0) if index % 2 == 0 else (-1, 0)
             ok, _, _ = service.move(player_id, dx, dy)
             if ok:
                 succeeded += 1
-        return succeeded
+                dx_sum += dx
+        return succeeded, dx_sum
 
+    player_ids = ["player_default", "player_b"]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [
-            pool.submit(worker, player_id, 10)
-            for player_id in ("player_default", "player_b")
-            for _ in range(2)
-        ]
-        results = [future.result() for future in futures]
+        futures = {
+            (player_id, index): pool.submit(worker, player_id, 10)
+            for player_id in player_ids
+            for index in range(2)
+        }
+        results = {
+            key: future.result() for key, future in futures.items()
+        }
 
-    total_moves = sum(results)
+    total_moves = sum(result[0] for result in results.values())
     assert total_moves == 40
 
     repository = SqliteXiuxianRepository(db_path)
@@ -58,10 +63,14 @@ def test_concurrent_moves_do_not_lock_or_lose_writes(tmp_path: Path) -> None:
     ]
     assert len(move_events) == total_moves
 
-    for player_id in ("player_default", "player_b"):
+    # 每个玩家最终坐标必须等于「初始 + 全部成功移动的位移和」，证明没有丢写
+    for player_id in player_ids:
+        expected_x = 1 + sum(
+            result[1] for key, result in results.items() if key[0] == player_id
+        )
         player = repository.get_player(player_id)
         assert player is not None
-        assert 1 <= player.x <= 2
+        assert player.x == expected_x
         assert player.y == 1
 
 

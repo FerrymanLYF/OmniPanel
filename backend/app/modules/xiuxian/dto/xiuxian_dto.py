@@ -84,6 +84,34 @@ class MapMetaDTO(BaseModel):
     blocked: list[list[int]]
 
 
+class PlayerSummaryDTO(BaseModel):
+    """玩家列表投影：只含公共字段，不泄露背包、关系与记忆等私有数据。"""
+
+    id: str
+    name: str
+    realm: str
+    x: int
+    y: int
+    hp: int
+    max_hp: int
+
+    @classmethod
+    def from_model(cls, player) -> "PlayerSummaryDTO":
+        return cls(
+            id=player.id,
+            name=player.name,
+            realm=player.realm,
+            x=player.x,
+            y=player.y,
+            hp=player.hp,
+            max_hp=player.max_hp,
+        )
+
+
+class CreatePlayerRequestDTO(BaseModel):
+    name: str | None = Field(default=None, max_length=16)
+
+
 class PlayerViewDTO(BaseModel):
     id: str
     name: str

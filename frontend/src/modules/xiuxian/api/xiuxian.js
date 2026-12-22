@@ -113,6 +113,16 @@ export function reportQuest(playerId, questId) {
   return post('/quests/report', { player_id: playerId, quest_id: questId })
 }
 
+/** 玩家列表：只含公共字段，用于多玩家切换 */
+export function getPlayers() {
+  return request('/players')
+}
+
+/** 创建玩家：按内容模板初始化出生点、属性与初始背包 */
+export function createPlayer(name) {
+  return post('/players', name ? { name } : {})
+}
+
 /** 修炼进度：修为、阈值与每日上限全部由后端计算 */
 export function getCultivation(playerId) {
   return request(`/cultivation/${encodeURIComponent(playerId)}`)
