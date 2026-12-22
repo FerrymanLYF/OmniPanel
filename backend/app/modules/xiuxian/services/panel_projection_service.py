@@ -16,10 +16,11 @@ from app.modules.xiuxian.services.llm_narrator import attitude_label
 
 
 class PanelProjectionService:
-    """只读投影服务，不修改任何世界状态。"""
+    """只读投影服务，不修改任何世界状态（任务部分只读，不做超时结算）。"""
 
-    def __init__(self, repository: XiuxianRepository) -> None:
+    def __init__(self, repository: XiuxianRepository, quest_service=None) -> None:
         self.repository = repository
+        self.quest_service = quest_service
 
     def project(self, player_id: str) -> PanelProjectionDTO | None:
         player = self.repository.get_player(player_id)
@@ -51,7 +52,13 @@ class PanelProjectionService:
             spirit_stones=player.spirit_stones,
             relations=relations,
             inventory=self._project_inventory(player_id),
+            quests=self._project_quests(player_id),
         )
+
+    def _project_quests(self, player_id: str) -> list[dict]:
+        if self.quest_service is None:
+            return []
+        return self.quest_service.entries(player_id)
 
     def _project_inventory(self, player_id: str) -> list[InventoryItemDTO]:
         items: list[InventoryItemDTO] = []

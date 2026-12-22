@@ -22,6 +22,8 @@ from app.modules.xiuxian.models.xiuxian import (
     Item,
     Npc,
     Player,
+    PlayerQuest,
+    Quest,
     Relation,
     ShopStock,
     WorldEvent,
@@ -99,6 +101,28 @@ CREATE TABLE IF NOT EXISTS shop_stock (
     stock INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (npc_id, item_id)
 );
+CREATE TABLE IF NOT EXISTS quests (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    giver_npc_id TEXT NOT NULL DEFAULT '',
+    objective TEXT NOT NULL DEFAULT '{}',
+    rewards TEXT NOT NULL DEFAULT '{}',
+    prerequisite_quest_id TEXT,
+    time_limit_ticks INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS player_quests (
+    player_id TEXT NOT NULL,
+    quest_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'available',
+    progress INTEGER NOT NULL DEFAULT 0,
+    target INTEGER NOT NULL DEFAULT 1,
+    accepted_tick INTEGER NOT NULL DEFAULT 0,
+    deadline_tick INTEGER NOT NULL DEFAULT 0,
+    accepted_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, quest_id)
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -147,6 +171,14 @@ class XiuxianRepository(Protocol):
     def get_shop_stock(self, npc_id: str, item_id: str) -> ShopStock | None: ...
     def list_shop_stock(self, npc_id: str) -> list[ShopStock]: ...
     def save_shop_stock(self, entry: ShopStock) -> None: ...
+    def upsert_quest(self, quest: Quest) -> None: ...
+    def get_quest(self, quest_id: str) -> Quest | None: ...
+    def list_quests(self) -> list[Quest]: ...
+    def get_player_quest(
+        self, player_id: str, quest_id: str
+    ) -> PlayerQuest | None: ...
+    def list_player_quests(self, player_id: str) -> list[PlayerQuest]: ...
+    def save_player_quest(self, entry: PlayerQuest) -> None: ...
     def list_events(
         self,
         since: int = 0,
@@ -565,6 +597,98 @@ class SqliteXiuxianRepository:
                 (entry.npc_id, entry.item_id, entry.price, entry.stock),
             )
 
+    # ------------------------------------------------------------------ 任务
+    def upsert_quest(self, quest: Quest) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO quests (
+                    id, name, description, giver_npc_id, objective, rewards,
+                    prerequisite_quest_id, time_limit_ticks
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    description = excluded.description,
+                    giver_npc_id = excluded.giver_npc_id,
+                    objective = excluded.objective,
+                    rewards = excluded.rewards,
+                    prerequisite_quest_id = excluded.prerequisite_quest_id,
+                    time_limit_ticks = excluded.time_limit_ticks
+                """,
+                (
+                    quest.id,
+                    quest.name,
+                    quest.description,
+                    quest.giver_npc_id,
+                    json.dumps(quest.objective, ensure_ascii=False),
+                    json.dumps(quest.rewards, ensure_ascii=False),
+                    quest.prerequisite_quest_id,
+                    quest.time_limit_ticks,
+                ),
+            )
+
+    def get_quest(self, quest_id: str) -> Quest | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM quests WHERE id = ?", (quest_id,)
+            ).fetchone()
+        return self._row_to_quest(row) if row else None
+
+    def list_quests(self) -> list[Quest]:
+        with self._cursor() as connection:
+            rows = connection.execute("SELECT * FROM quests ORDER BY id").fetchall()
+        return [self._row_to_quest(row) for row in rows]
+
+    def get_player_quest(
+        self, player_id: str, quest_id: str
+    ) -> PlayerQuest | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM player_quests WHERE player_id = ? AND quest_id = ?",
+                (player_id, quest_id),
+            ).fetchone()
+        return self._row_to_player_quest(row) if row else None
+
+    def list_player_quests(self, player_id: str) -> list[PlayerQuest]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT * FROM player_quests WHERE player_id = ? ORDER BY quest_id",
+                (player_id,),
+            ).fetchall()
+        return [self._row_to_player_quest(row) for row in rows]
+
+    def save_player_quest(self, entry: PlayerQuest) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO player_quests (
+                    player_id, quest_id, status, progress, target,
+                    accepted_tick, deadline_tick, accepted_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(player_id, quest_id) DO UPDATE SET
+                    status = excluded.status,
+                    progress = excluded.progress,
+                    target = excluded.target,
+                    accepted_tick = excluded.accepted_tick,
+                    deadline_tick = excluded.deadline_tick,
+                    accepted_at = excluded.accepted_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    entry.player_id,
+                    entry.quest_id,
+                    entry.status,
+                    entry.progress,
+                    entry.target,
+                    entry.accepted_tick,
+                    entry.deadline_tick,
+                    entry.accepted_at,
+                    entry.updated_at,
+                ),
+            )
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -682,6 +806,33 @@ class SqliteXiuxianRepository:
             item_id=row["item_id"],
             price=row["price"],
             stock=row["stock"],
+        )
+
+    @staticmethod
+    def _row_to_quest(row: sqlite3.Row) -> Quest:
+        return Quest(
+            id=row["id"],
+            name=row["name"],
+            description=row["description"],
+            giver_npc_id=row["giver_npc_id"],
+            objective=json.loads(row["objective"]),
+            rewards=json.loads(row["rewards"]),
+            prerequisite_quest_id=row["prerequisite_quest_id"],
+            time_limit_ticks=row["time_limit_ticks"],
+        )
+
+    @staticmethod
+    def _row_to_player_quest(row: sqlite3.Row) -> PlayerQuest:
+        return PlayerQuest(
+            player_id=row["player_id"],
+            quest_id=row["quest_id"],
+            status=row["status"],
+            progress=row["progress"],
+            target=row["target"],
+            accepted_tick=row["accepted_tick"],
+            deadline_tick=row["deadline_tick"],
+            accepted_at=row["accepted_at"],
+            updated_at=row["updated_at"],
         )
 
     @staticmethod

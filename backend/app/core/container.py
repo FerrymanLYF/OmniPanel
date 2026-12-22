@@ -16,6 +16,7 @@ from app.modules.xiuxian.services.move_service import MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
 from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.quest_service import QuestService
 from app.modules.xiuxian.services.relation_service import RelationService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
@@ -110,5 +111,18 @@ def get_tick_service() -> TickService:
 
 
 @lru_cache(maxsize=1)
+def get_quest_service() -> QuestService:
+    service = QuestService(
+        get_xiuxian_repository(), get_inventory_service(), get_event_service()
+    )
+    service.sync_content()
+    # 任务进度完全由已落库事件驱动：订阅一次即可，服务内部忽略 quest_* 自身事件
+    get_event_service().subscribe(service.on_event)
+    return service
+
+
+@lru_cache(maxsize=1)
 def get_panel_projection_service() -> PanelProjectionService:
-    return PanelProjectionService(get_xiuxian_repository())
+    return PanelProjectionService(
+        get_xiuxian_repository(), get_quest_service()
+    )

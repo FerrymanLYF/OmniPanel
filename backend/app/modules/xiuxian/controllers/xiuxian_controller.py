@@ -15,6 +15,7 @@ from app.core.container import (
     get_npc_service,
     get_panel_projection_service,
     get_player_service,
+    get_quest_service,
     get_talk_service,
     get_tick_service,
     get_trade_service,
@@ -33,6 +34,10 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     NpcSummaryDTO,
     PanelProjectionDTO,
     PlayerViewDTO,
+    QuestActionRequestDTO,
+    QuestEntryDTO,
+    QuestReportResultDTO,
+    QuestViewDTO,
     ShopViewDTO,
     TalkRequestDTO,
     TalkResultDTO,
@@ -48,6 +53,7 @@ from app.modules.xiuxian.services.move_service import MoveRuleError, MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
 from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.quest_service import QuestError, QuestService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeError, TradeService
@@ -294,6 +300,57 @@ def trade(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return TradeResultDTO(**result)
+
+
+@mvp_router.get(
+    "/quests/{player_id}",
+    response_model=QuestViewDTO,
+    summary="读取玩家任务列表（状态、进度与可交付标记全部由后端计算）",
+)
+def list_quests(
+    player_id: str,
+    service: QuestService = Depends(get_quest_service),
+) -> QuestViewDTO:
+    view = service.view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return QuestViewDTO(**view)
+
+
+@mvp_router.post(
+    "/quests/accept",
+    response_model=QuestEntryDTO,
+    summary="接取任务（available → active，非法状态转换被拒）",
+)
+def accept_quest(
+    payload: QuestActionRequestDTO,
+    service: QuestService = Depends(get_quest_service),
+) -> QuestEntryDTO:
+    try:
+        entry = service.accept(payload.player_id, payload.quest_id)
+    except QuestError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if entry is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return QuestEntryDTO(**entry)
+
+
+@mvp_router.post(
+    "/quests/report",
+    response_model=QuestReportResultDTO,
+    summary="交付任务（目标达成后由后端结算奖励，active → completed）",
+)
+def report_quest(
+    payload: QuestActionRequestDTO,
+    service: QuestService = Depends(get_quest_service),
+) -> QuestReportResultDTO:
+    try:
+        result = service.report(payload.player_id, payload.quest_id)
+    except QuestError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return QuestReportResultDTO(**result)
 
 
 @mvp_router.get(

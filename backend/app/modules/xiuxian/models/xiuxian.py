@@ -87,3 +87,34 @@ class ShopStock(BaseModel):
     item_id: str
     price: int = 1
     stock: int = 0
+
+
+class Quest(BaseModel):
+    """任务定义（来自 content/quests.json，落库后作为运行时权威）。
+
+    objective 约定：{event_type, count, npc_id?, item_id?, direction?}，
+    `count` 为达成目标所需事件次数；time_limit_ticks 大于 0 表示限时节拍数。
+    """
+
+    id: str
+    name: str
+    description: str = ""
+    giver_npc_id: str = ""
+    objective: dict[str, Any] = Field(default_factory=dict)
+    rewards: dict[str, Any] = Field(default_factory=dict)
+    prerequisite_quest_id: str | None = None
+    time_limit_ticks: int = 0
+
+
+class PlayerQuest(BaseModel):
+    """玩家任务状态：状态机 available → active → completed / failed。"""
+
+    player_id: str
+    quest_id: str
+    status: str = "available"
+    progress: int = 0
+    target: int = 1
+    accepted_tick: int = 0
+    deadline_tick: int = 0
+    accepted_at: str = ""
+    updated_at: str = ""

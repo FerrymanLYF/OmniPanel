@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from app.modules.xiuxian.services.event_registry import EVENT_REGISTRY
+
 CONTENT_DIR = Path(__file__).resolve().parent.parent / "content"
 
 
@@ -109,4 +111,89 @@ def load_shops() -> list[dict]:
                 f"内容配置 shops.json 商店 npc_id 重复：{npc_id}"
             )
         seen.add(npc_id)
+    return entries
+
+
+def load_quests() -> list[dict]:
+    """加载并校验任务配置：目标事件必须已登记，奖励引用的物品必须存在，前置任务必须存在。"""
+    item_ids = {entry["id"] for entry in load_items()}
+    entries = _require_list("quests.json", _read_json("quests.json"))
+    seen: set[str] = set()
+    for index, entry in enumerate(entries):
+        quest_id = _require_str(entry, "id", "quests.json", index)
+        _require_str(entry, "name", "quests.json", index)
+        _require_str(entry, "giver_npc_id", "quests.json", index)
+        if quest_id in seen:
+            raise ContentConfigError(f"内容配置 quests.json 任务 id 重复：{quest_id}")
+        seen.add(quest_id)
+
+        objective = entry.get("objective")
+        if not isinstance(objective, dict):
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 缺少 objective 对象"
+            )
+        event_type = _require_str(objective, "event_type", "quests.json", index)
+        if event_type not in EVENT_REGISTRY:
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 引用了未登记事件：{event_type}"
+            )
+        _require_int(objective, "count", "quests.json", index, minimum=1)
+        for filter_key in ("npc_id", "item_id", "direction"):
+            value = objective.get(filter_key)
+            if value is not None and not isinstance(value, str):
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 的 objective.{filter_key} 应为字符串"
+                )
+
+        rewards = entry.get("rewards", {})
+        if not isinstance(rewards, dict):
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 的 rewards 应为对象"
+            )
+        stones = rewards.get("spirit_stones", 0)
+        if not isinstance(stones, int) or isinstance(stones, bool) or stones < 0:
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 的 rewards.spirit_stones 应为非负整数"
+            )
+        reward_items = rewards.get("items", [])
+        if not isinstance(reward_items, list):
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 的 rewards.items 应为数组"
+            )
+        for row in reward_items:
+            if not isinstance(row, dict):
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 的奖励物品应为对象"
+                )
+            reward_item_id = _require_str(row, "item_id", "quests.json", index)
+            if reward_item_id not in item_ids:
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 奖励引用了未定义物品：{reward_item_id}"
+                )
+            _require_int(row, "quantity", "quests.json", index, minimum=1)
+        relation = rewards.get("relation")
+        if relation is not None:
+            if not isinstance(relation, dict):
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 的 rewards.relation 应为对象"
+                )
+            _require_str(relation, "npc_id", "quests.json", index)
+            delta = relation.get("delta")
+            if not isinstance(delta, int) or isinstance(delta, bool):
+                raise ContentConfigError(
+                    f"内容配置 quests.json {quest_id} 的 rewards.relation.delta 应为整数"
+                )
+
+        limit = entry.get("time_limit_ticks", 0)
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
+            raise ContentConfigError(
+                f"内容配置 quests.json {quest_id} 的 time_limit_ticks 应为非负整数"
+            )
+
+    for entry in entries:
+        prerequisite = entry.get("prerequisite_quest_id")
+        if prerequisite is not None and prerequisite not in seen:
+            raise ContentConfigError(
+                f"内容配置 quests.json {entry['id']} 的前置任务不存在：{prerequisite}"
+            )
     return entries

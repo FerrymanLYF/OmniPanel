@@ -239,6 +239,48 @@ class RelationViewDTO(BaseModel):
     attitude: str
 
 
+class QuestEntryDTO(BaseModel):
+    """任务投影：状态、进度与可否接取/交付全部由后端计算，前端只渲染。"""
+
+    quest_id: str
+    name: str
+    description: str = ""
+    giver_npc_id: str = ""
+    status: Literal["available", "active", "completed", "failed"]
+    progress: int = 0
+    target: int = 1
+    objective: dict = Field(default_factory=dict)
+    rewards: dict = Field(default_factory=dict)
+    prerequisite_quest_id: str | None = None
+    time_limit_ticks: int = 0
+    accepted_at: str = ""
+    deadline_tick: int = 0
+    can_accept: bool = False
+    can_report: bool = False
+
+
+class QuestViewDTO(BaseModel):
+    player_id: str
+    quests: list[QuestEntryDTO] = Field(default_factory=list)
+
+
+class QuestActionRequestDTO(BaseModel):
+    player_id: str
+    quest_id: str
+
+
+class QuestRewardResultDTO(BaseModel):
+    spirit_stones: int = 0
+    items: list[dict] = Field(default_factory=list)
+    relation_value: int | None = None
+
+
+class QuestReportResultDTO(BaseModel):
+    ok: bool
+    quest: QuestEntryDTO
+    rewards: QuestRewardResultDTO
+
+
 class PanelProjectionDTO(BaseModel):
     player_id: str
     name: str
@@ -253,3 +295,4 @@ class PanelProjectionDTO(BaseModel):
     spirit_stones: int = 0
     relations: list[RelationViewDTO]
     inventory: list[InventoryItemDTO] = Field(default_factory=list)
+    quests: list[QuestEntryDTO] = Field(default_factory=list)
