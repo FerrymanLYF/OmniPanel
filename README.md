@@ -79,7 +79,7 @@ scripts\start-frontend.ps1
 ## 测试与构建
 
 ```bash
-# 后端测试（最近基线：139 passed）
+# 后端测试（最近基线：144 passed）
 cd backend
 venv\Scripts\python.exe -m pytest tests -q
 
@@ -227,7 +227,9 @@ OmniPanel/
 | `xiuxian.rate_limit_requests` / `rate_limit_window_seconds` | `120` / `60` | 单客户端窗口内写请求上限与窗口长度（GET 轮询不计入） |
 | `logging.level` | `INFO` | 日志级别 |
 
-部署时可用环境变量覆盖（无需改配置文件）：`OMNIPANEL_HOST` / `OMNIPANEL_PORT` / `OMNIPANEL_DATA_DIR` / `OMNIPANEL_RATE_LIMIT_ENABLED` / `OMNIPANEL_RATE_LIMIT_REQUESTS` / `OMNIPANEL_LLM_STRICT`；密钥变量模板见 `backend/.env.example`。
+部署时可用环境变量覆盖（无需改配置文件）：`OMNIPANEL_HOST` / `OMNIPANEL_PORT` / `OMNIPANEL_DATA_DIR` / `OMNIPANEL_RATE_LIMIT_ENABLED` / `OMNIPANEL_RATE_LIMIT_REQUESTS` / `OMNIPANEL_LLM_PROVIDER` / `OMNIPANEL_LLM_STRICT` / `OPENAI_MODEL` / `OPENAI_BASE_URL` / `OPENAI_TIMEOUT_SECONDS`；优先级为 **环境变量 > config.yaml > 代码默认值**。
+
+**LLM 配置走 `.env`**：复制 `backend/.env.example` 为 `backend/.env`，填好 `OPENAI_API_KEY` 并把 `OMNIPANEL_LLM_PROVIDER` 改为 `openai`，再用 `scripts\start-backend.ps1` 启动。脚本会把 `.env` 中非空键值注入**当前启动进程**（不写系统/用户环境变量），应用本身只读 `os.environ`；`.env` 已被 `.gitignore` 忽略，模板可安全入库，空值不会覆盖已有环境变量。
 
 - 修仙世界状态数据库路径为 `backend/data/world.db`（运行时自动生成，已 `.gitignore`）。
 - 备份/恢复：`backend\venv\Scripts\python.exe scripts\backup_world.py` / `scripts\restore_world.py <备份> --force`，详见[发布与运维手册](docs/发布与运维手册.md)。
