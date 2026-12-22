@@ -28,15 +28,15 @@
           "title": "基础与战斗属性",
           "collapsible": true,
           "fields": [
-            {"key": "hp", "label": "生命", "value_type": "progress", "unit": "/100", "highlight_change": true, "thresholds": {"*": "#22c55e"}},
-            {"key": "mp", "label": "法力", "value_type": "progress", "unit": "/60", "highlight_change": true},
-            {"key": "stamina", "label": "体力", "value_type": "progress", "unit": "/80", "highlight_change": true},
-            {"key": "spirit", "label": "精神", "value_type": "progress", "unit": "/50", "highlight_change": true},
-            {"key": "strength", "label": "力量", "highlight_change": true},
-            {"key": "agility", "label": "敏捷", "highlight_change": true},
-            {"key": "intelligence", "label": "智力", "highlight_change": true},
-            {"key": "perception", "label": "感知", "highlight_change": true},
-            {"key": "charisma", "label": "魅力", "highlight_change": true}
+            {"key": "hp", "label": "生命", "value_type": "progress", "unit": "/100", "highlight_change": true, "thresholds": {"*": "#22c55e"}, "note": "恢复速率被未知规则压制"},
+            {"key": "mp", "label": "法力", "value_type": "progress", "unit": "/60", "highlight_change": true, "note": "刚用过灼焰弹"},
+            {"key": "stamina", "label": "体力", "value_type": "progress", "unit": "/80", "highlight_change": true, "note": "还能再跑一段"},
+            {"key": "spirit", "label": "精神", "value_type": "progress", "unit": "/50", "highlight_change": true, "note": "熬夜熬的"},
+            {"key": "strength", "label": "力量", "highlight_change": true, "note": "比昨天高 2"},
+            {"key": "agility", "label": "敏捷", "highlight_change": true, "note": "靠跑得快活命"},
+            {"key": "intelligence", "label": "智力", "highlight_change": true, "note": "术士的本钱"},
+            {"key": "perception", "label": "感知", "highlight_change": true, "note": "对异常格外敏感"},
+            {"key": "charisma", "label": "魅力", "highlight_change": true, "note": "看脸6分，看气质4分"}
           ]
         },
         {
@@ -44,6 +44,7 @@
           "type": "status_block",
           "title": "异常状态与增益",
           "collapsible": true,
+          "diagnosis_key": "diagnosis",
           "fields": [
             {"key": "statuses", "label": "状态", "value_type": "list", "highlight_change": true},
             {"key": "buffs", "label": "增益", "value_type": "list", "highlight_change": true}
@@ -141,6 +142,14 @@
             {"key": "reward", "label": "奖励预览"},
             {"key": "penalty", "label": "失败惩罚"}
           ]
+        },
+        {
+          "key": "quest_list",
+          "type": "list_block",
+          "title": "任务清单",
+          "collapsible": false,
+          "visibility": "aggregate",
+          "style": {"items_key": "quest_items"}
         }
       ]
     },

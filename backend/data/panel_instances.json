@@ -64,7 +64,8 @@
         "charisma": 9,
         "statuses": ["轻微中毒", "疲劳"],
         "buffs": ["火元素亲和"],
-        "comment": "你还能站着，但最好别跑。"
+        "comment": "你还能站着，但最好别跑。",
+        "diagnosis": "评估：身体机能可支撑 3 天常规行动，建议 2 天内解毒，否则属性开始衰减。"
       },
       "previous_values": {
         "hp": 72,
@@ -103,7 +104,12 @@
         "countdown": "02:18:40",
         "objectives": ["进入灰烬廊道", "调查异常能量源", "与守门人对话"],
         "reward": "经验 300 · 稀有材料 ×1",
-        "penalty": "声望 -10"
+        "penalty": "声望 -10",
+        "quest_items": [
+          {"icon": "主", "name": "灰烬廊道的回声", "desc": "在灰烬廊道调查异常能量源并与守门人对话", "progress": 60, "tag": "60%", "status": "进行中"},
+          {"icon": "支", "name": "采集解毒草", "desc": "0 / 3 · 奖励：解毒剂 ×1", "tag": "进行中", "status": "进行中"},
+          {"icon": "隐", "name": "???", "desc": "条件未满足，内容被屏蔽", "tag": "锁定", "status": "锁定"}
+        ]
       },
       "previous_values": {
         "progress": 40

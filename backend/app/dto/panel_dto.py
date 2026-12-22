@@ -19,6 +19,10 @@ class FieldViewDTO(BaseModel):
     changed: bool = False
     highlight_change: bool = False
     locked: bool = False
+    note: str | None = None
+    tag: str | None = None
+    status: str | None = None
+    description: str | None = None
 
 
 class BlockViewDTO(BaseModel):
@@ -29,6 +33,8 @@ class BlockViewDTO(BaseModel):
     fields: list[FieldViewDTO] = Field(default_factory=list)
     style: dict[str, Any] = Field(default_factory=dict)
     warning_level: str | None = None
+    diagnosis: str | None = None
+    items: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class PanelViewDTO(BaseModel):
