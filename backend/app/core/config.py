@@ -4,6 +4,7 @@
 - OMNIPANEL_HOST / OMNIPANEL_PORT：监听地址与端口
 - OMNIPANEL_DATA_DIR：数据目录（世界库与面板 JSON）
 - OMNIPANEL_RATE_LIMIT_ENABLED / OMNIPANEL_RATE_LIMIT_REQUESTS：限流开关与上限
+- OMNIPANEL_LLM_STRICT：真实 LLM 缺密钥/缺 model 时是否启动失败
 """
 
 from __future__ import annotations
@@ -39,6 +40,9 @@ class Settings(BaseModel):
     llm_provider: str = "stub"
     llm_model: str = ""
     llm_api_key_env: str = "OPENAI_API_KEY"
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_timeout_seconds: float = 10.0
+    llm_strict: bool = False
     tick_interval_seconds: int = 30
     tick_enabled: bool = True
     event_retention_days: int = 7
@@ -87,6 +91,11 @@ def load_settings(config_path: Path | None = None) -> Settings:
         llm_provider=str(llm_section.get("provider", "stub")),
         llm_model=str(llm_section.get("model", "")),
         llm_api_key_env=str(llm_section.get("api_key_env", "OPENAI_API_KEY")),
+        llm_base_url=str(llm_section.get("base_url", "https://api.openai.com/v1")),
+        llm_timeout_seconds=float(llm_section.get("timeout_seconds", 10.0)),
+        llm_strict=_env_bool(
+            "OMNIPANEL_LLM_STRICT", bool(llm_section.get("strict", False))
+        ),
         tick_interval_seconds=int(xiuxian_section.get("tick_interval_seconds", 30)),
         tick_enabled=bool(xiuxian_section.get("tick_enabled", True)),
         event_retention_days=int(xiuxian_section.get("event_retention_days", 7)),

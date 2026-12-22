@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import load_settings
-from app.core.container import get_tick_service
+from app.core.container import get_narrator, get_tick_service
 from app.core.rate_limit import RateLimitMiddleware
 from app.modules.panel.controllers.panel_controller import router as panel_router
 from app.modules.xiuxian.controllers.xiuxian_controller import router as xiuxian_router
@@ -60,6 +60,9 @@ async def lifespan(_app: FastAPI):
     # 内容配置启动校验：任一项缺失/非法即抛错，服务直接启动失败，不进入半可用状态
     summary = validate_content()
     logger.info("stage=startup content_validated=%s", summary)
+    # 叙事器初始化：strict 模式缺密钥/缺 model 在此直接失败；默认回落 stub 并留告警
+    narrator = get_narrator()
+    logger.info("stage=startup llm_active=%s", type(narrator).__name__)
     task: asyncio.Task | None = None
     await _startup_compensation()
     if settings.tick_enabled and settings.tick_interval_seconds > 0:

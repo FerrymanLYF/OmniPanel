@@ -79,7 +79,7 @@ scripts\start-frontend.ps1
 ## 测试与构建
 
 ```bash
-# 后端测试（最近基线：132 passed）
+# 后端测试（最近基线：139 passed）
 cd backend
 venv\Scripts\python.exe -m pytest tests -q
 
@@ -218,13 +218,16 @@ OmniPanel/
 | `app.name` / `app.version` | `OmniPanel` / `1.0.0` | 应用元信息 |
 | `server.host` / `server.port` | `0.0.0.0` / `8000` | 后端监听地址与端口 |
 | `storage.data_dir` | `data` | 面板 JSON 数据目录（相对 `backend/`） |
-| `llm.provider` | `stub` | 叙事器提供方；当前仅 `stub` 可用，真实 LLM 在 M1 接入 |
-| `llm.api_key_env` | `OPENAI_API_KEY` | 接入真实模型时使用的环境变量名（密钥不入库） |
+| `llm.provider` | `stub` | 叙事器提供方：`stub` 确定性离线；`openai` 走 OpenAI 兼容 `/chat/completions` |
+| `llm.model` | 空 | 真实 provider 的模型名（`provider=openai` 时必填，缺失默认回落 stub） |
+| `llm.api_key_env` | `OPENAI_API_KEY` | 密钥所在环境变量名（密钥不入库、不进日志） |
+| `llm.base_url` | `https://api.openai.com/v1` | OpenAI 兼容服务地址，可指向自建/代理网关 |
+| `llm.timeout_seconds` / `llm.strict` | `10` / `false` | 请求超时；`strict=true` 时缺密钥/缺 model 直接启动失败 |
 | `xiuxian.rate_limit_enabled` | `true` | 是否开启写接口限流 |
 | `xiuxian.rate_limit_requests` / `rate_limit_window_seconds` | `120` / `60` | 单客户端窗口内写请求上限与窗口长度（GET 轮询不计入） |
 | `logging.level` | `INFO` | 日志级别 |
 
-部署时可用环境变量覆盖（无需改配置文件）：`OMNIPANEL_HOST` / `OMNIPANEL_PORT` / `OMNIPANEL_DATA_DIR` / `OMNIPANEL_RATE_LIMIT_ENABLED` / `OMNIPANEL_RATE_LIMIT_REQUESTS`；密钥变量模板见 `backend/.env.example`。
+部署时可用环境变量覆盖（无需改配置文件）：`OMNIPANEL_HOST` / `OMNIPANEL_PORT` / `OMNIPANEL_DATA_DIR` / `OMNIPANEL_RATE_LIMIT_ENABLED` / `OMNIPANEL_RATE_LIMIT_REQUESTS` / `OMNIPANEL_LLM_STRICT`；密钥变量模板见 `backend/.env.example`。
 
 - 修仙世界状态数据库路径为 `backend/data/world.db`（运行时自动生成，已 `.gitignore`）。
 - 备份/恢复：`backend\venv\Scripts\python.exe scripts\backup_world.py` / `scripts\restore_world.py <备份> --force`，详见[发布与运维手册](docs/发布与运维手册.md)。
@@ -269,7 +272,7 @@ OmniPanel/
 ## 已知限制
 
 - 当前未接入登录与 RBAC；面板 `permissions` 字段仅作占位，敏感字段屏蔽逻辑尚未与真实鉴权联动。
-- 默认 LLM 为确定性 `stub`，不依赖外部网络；真实模型调用需在 `config.yaml` 切换 provider 并配置环境变量密钥。
+- 默认 LLM 为确定性 `stub`，不依赖外部网络；切到 `provider: openai` + `llm.model` + 环境变量密钥即可接真实模型，缺配置默认回落 stub（`strict: true` 则启动失败），失败一律兜底话术且不参与任何数值结算。
 - 修仙模块已具备修炼/突破、回合战斗、死亡池与魂穿状态机；魂穿的旧识怀疑检定目前只记录掷点，尚未接入叙事与关系惩罚。
 - SQLite 已启用 WAL + `busy_timeout` + 线程隔离 + 写事务重试，并发用例覆盖双玩家移动/交易；仍为单文件方案，多副本部署需迁 PostgreSQL。
 - 限流是进程内滑动窗口（单副本有效），多副本需由网关/Redis 承担；`Idempotency-Key` 目前用于 talk/move，其余写接口幂等（M6 计划内）。

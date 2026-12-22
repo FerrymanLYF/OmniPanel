@@ -184,6 +184,7 @@ class ReadinessDTO(BaseModel):
     npcs: int
     latest_event_id: int
     llm_provider: str
+    llm_active: str = "stub"
 
 
 class EventDTO(BaseModel):

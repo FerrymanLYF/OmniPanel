@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.core.container import (
+    active_llm_name,
     get_combat_service,
     get_cultivation_service,
     get_death_service,
@@ -149,6 +150,7 @@ def readiness(
         npcs=len(repository.list_npcs()),
         latest_event_id=repository.latest_event_id(),
         llm_provider=settings.llm_provider,
+        llm_active=active_llm_name(),
     )
 
 

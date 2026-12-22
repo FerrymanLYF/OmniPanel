@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 from app.core.config import Settings, load_settings
@@ -14,7 +15,7 @@ from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.idempotency_service import IdempotencyService
-from app.modules.xiuxian.services.llm_narrator import Narrator
+from app.modules.xiuxian.services.llm_narrator import Narrator, StubNarrator
 from app.modules.xiuxian.services.llm_provider import create_narrator
 from app.modules.xiuxian.services.move_service import MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
@@ -26,6 +27,8 @@ from app.modules.xiuxian.services.relation_service import RelationService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeService
+
+logger = logging.getLogger("app.core.container")
 
 
 @lru_cache(maxsize=1)
@@ -54,11 +57,25 @@ def get_npc_service() -> NpcService:
 @lru_cache(maxsize=1)
 def get_narrator() -> Narrator:
     settings = get_settings()
-    return create_narrator(
+    narrator = create_narrator(
         provider=settings.llm_provider,
         model=settings.llm_model,
         api_key_env=settings.llm_api_key_env,
+        base_url=settings.llm_base_url,
+        timeout=settings.llm_timeout_seconds,
+        strict=settings.llm_strict,
     )
+    logger.info(
+        "stage=llm active=%s configured_provider=%s",
+        type(narrator).__name__,
+        settings.llm_provider,
+    )
+    return narrator
+
+
+def active_llm_name() -> str:
+    """实际生效的叙事器名称，供就绪探针暴露（避免“配了真实模型却在跑 stub”无人察觉）。"""
+    return "stub" if isinstance(get_narrator(), StubNarrator) else "openai_compatible"
 
 
 @lru_cache(maxsize=1)
