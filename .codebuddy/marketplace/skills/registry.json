@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "scope": "project",
+  "entries": [
+    {
+      "ref": {
+        "providerId": "marketplace",
+        "resourceId": "git-commit-push",
+        "displayName": "Git 提交并推送",
+        "version": "1.0.0",
+        "marketSkillId": "skill_2122651634445631488"
+      },
+      "scope": "project",
+      "directoryName": "git-commit-push",
+      "skillFileRelativePath": "SKILL.md",
+      "installedVersion": "1.0.0",
+      "installedAt": 1797922580551,
+      "updatedAt": 1797922580678,
+      "contentBaseline": "376a5b27250cd90c52f5a295fd5bd626983c0e46d50d77ad9ef6511021b18138"
+    }
+  ]
+}
