@@ -66,3 +66,47 @@ def load_items() -> list[dict]:
             raise ContentConfigError(f"内容配置 items.json 物品 id 重复：{item_id}")
         seen.add(item_id)
     return entries
+
+
+def _require_int(
+    entry: dict, field: str, file_name: str, index: int, minimum: int = 0
+) -> int:
+    value = entry.get(field)
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise ContentConfigError(
+            f"内容配置 {file_name} 第 {index} 项字段 {field} 应为不小于 {minimum} 的整数"
+        )
+    return value
+
+
+def load_shops() -> list[dict]:
+    """加载并校验商店配置：npc_id/name/stock 必填，引用物品必须存在。"""
+    item_ids = {entry["id"] for entry in load_items()}
+    entries = _require_list("shops.json", _read_json("shops.json"))
+    seen: set[str] = set()
+    for index, entry in enumerate(entries):
+        npc_id = _require_str(entry, "npc_id", "shops.json", index)
+        _require_str(entry, "name", "shops.json", index)
+        stock = entry.get("stock")
+        if not isinstance(stock, list) or not stock:
+            raise ContentConfigError(
+                f"内容配置 shops.json 第 {index} 项 stock 应为非空数组"
+            )
+        for stock_index, row in enumerate(stock):
+            if not isinstance(row, dict):
+                raise ContentConfigError(
+                    f"内容配置 shops.json {npc_id} 第 {stock_index} 项应为对象"
+                )
+            item_id = _require_str(row, "item_id", "shops.json", index)
+            if item_id not in item_ids:
+                raise ContentConfigError(
+                    f"内容配置 shops.json 引用了未定义物品：{item_id}"
+                )
+            _require_int(row, "price", "shops.json", index, minimum=1)
+            _require_int(row, "stock", "shops.json", index, minimum=0)
+        if npc_id in seen:
+            raise ContentConfigError(
+                f"内容配置 shops.json 商店 npc_id 重复：{npc_id}"
+            )
+        seen.add(npc_id)
+    return entries

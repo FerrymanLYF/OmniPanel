@@ -17,6 +17,7 @@ from app.core.container import (
     get_player_service,
     get_talk_service,
     get_tick_service,
+    get_trade_service,
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
     DialogueDTO,
@@ -32,8 +33,11 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     NpcSummaryDTO,
     PanelProjectionDTO,
     PlayerViewDTO,
+    ShopViewDTO,
     TalkRequestDTO,
     TalkResultDTO,
+    TradeRequestDTO,
+    TradeResultDTO,
     XiuxianModuleStatusDTO,
 )
 from app.modules.xiuxian.services.inventory_service import (
@@ -46,6 +50,7 @@ from app.modules.xiuxian.services.panel_projection_service import PanelProjectio
 from app.modules.xiuxian.services.player_service import PlayerService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
+from app.modules.xiuxian.services.trade_service import TradeError, TradeService
 
 router = APIRouter(prefix="/api/xiuxian", tags=["Xiuxian"])
 mvp_router = APIRouter(prefix="/api", tags=["Xiuxian MVP"])
@@ -250,6 +255,45 @@ def drop_inventory_item(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return InventoryDropResultDTO(**result)
+
+
+@mvp_router.get(
+    "/shop/{npc_id}",
+    response_model=ShopViewDTO,
+    summary="读取 NPC 商店（价格与库存全部来自后端）",
+)
+def get_shop(
+    npc_id: str,
+    service: TradeService = Depends(get_trade_service),
+) -> ShopViewDTO:
+    view = service.shop_view(npc_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="NPC 不存在")
+    return ShopViewDTO(**view)
+
+
+@mvp_router.post(
+    "/trade",
+    response_model=TradeResultDTO,
+    summary="买卖或赠送（单事务结算，余额与库存不会为负）",
+)
+def trade(
+    payload: TradeRequestDTO,
+    service: TradeService = Depends(get_trade_service),
+) -> TradeResultDTO:
+    try:
+        result = service.trade(
+            payload.player_id,
+            payload.npc_id,
+            payload.item_id,
+            payload.quantity,
+            payload.direction,
+        )
+    except TradeError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return TradeResultDTO(**result)
 
 
 @mvp_router.get(

@@ -19,6 +19,7 @@ from app.modules.xiuxian.services.player_service import PlayerService
 from app.modules.xiuxian.services.relation_service import RelationService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
+from app.modules.xiuxian.services.trade_service import TradeService
 
 
 @lru_cache(maxsize=1)
@@ -87,6 +88,15 @@ def get_talk_service() -> TalkService:
     return TalkService(
         get_xiuxian_repository(), get_narrator(), get_event_service()
     )
+
+
+@lru_cache(maxsize=1)
+def get_trade_service() -> TradeService:
+    service = TradeService(
+        get_xiuxian_repository(), get_inventory_service(), get_event_service()
+    )
+    service.sync_content()
+    return service
 
 
 @lru_cache(maxsize=1)

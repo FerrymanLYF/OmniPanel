@@ -1,0 +1,17 @@
+[
+  {
+    "npc_id": "npc_liuniang",
+    "name": "柳娘的药摊",
+    "stock": [
+      { "item_id": "item_heal_pill", "price": 15, "stock": 10 },
+      { "item_id": "item_spirit_herb", "price": 5, "stock": 20 }
+    ]
+  },
+  {
+    "npc_id": "npc_qinghe",
+    "name": "青禾的丹房",
+    "stock": [
+      { "item_id": "item_heal_pill", "price": 18, "stock": 5 }
+    ]
+  }
+]

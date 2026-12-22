@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.modules.xiuxian.models.xiuxian import Npc, Player
@@ -197,6 +199,38 @@ class InventoryDropRequestDTO(BaseModel):
 class InventoryDropResultDTO(BaseModel):
     ok: bool
     remaining: int
+
+
+class ShopItemDTO(BaseModel):
+    item_id: str
+    name: str
+    kind: str
+    description: str = ""
+    price: int
+    stock: int
+
+
+class ShopViewDTO(BaseModel):
+    npc_id: str
+    name: str
+    items: list[ShopItemDTO] = Field(default_factory=list)
+
+
+class TradeRequestDTO(BaseModel):
+    player_id: str
+    npc_id: str
+    item_id: str
+    quantity: int = Field(default=1, ge=1, le=99)
+    direction: Literal["buy", "sell", "gift"]
+
+
+class TradeResultDTO(BaseModel):
+    ok: bool
+    direction: str
+    spirit_stones: int
+    stock: int
+    inventory_quantity: int
+    message: str
 
 
 class RelationViewDTO(BaseModel):

@@ -78,3 +78,12 @@ class InventoryEntry(BaseModel):
     player_id: str
     item_id: str
     quantity: int = 0
+
+
+class ShopStock(BaseModel):
+    """商店库存：价格与库存都由内容配置初始化，运行时由交易服务维护。"""
+
+    npc_id: str
+    item_id: str
+    price: int = 1
+    stock: int = 0

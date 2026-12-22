@@ -23,6 +23,7 @@ from app.modules.xiuxian.models.xiuxian import (
     Npc,
     Player,
     Relation,
+    ShopStock,
     WorldEvent,
 )
 from app.modules.xiuxian.services.event_registry import ensure_registered
@@ -91,6 +92,13 @@ CREATE TABLE IF NOT EXISTS inventory (
     quantity INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (player_id, item_id)
 );
+CREATE TABLE IF NOT EXISTS shop_stock (
+    npc_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    price INTEGER NOT NULL DEFAULT 0,
+    stock INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (npc_id, item_id)
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -135,6 +143,10 @@ class XiuxianRepository(Protocol):
     ) -> InventoryEntry | None: ...
     def list_inventory(self, player_id: str) -> list[InventoryEntry]: ...
     def save_inventory_entry(self, entry: InventoryEntry) -> None: ...
+    def seed_shop_stock(self, entry: ShopStock) -> None: ...
+    def get_shop_stock(self, npc_id: str, item_id: str) -> ShopStock | None: ...
+    def list_shop_stock(self, npc_id: str) -> list[ShopStock]: ...
+    def save_shop_stock(self, entry: ShopStock) -> None: ...
     def list_events(
         self,
         since: int = 0,
@@ -511,6 +523,48 @@ class SqliteXiuxianRepository:
                 (entry.player_id, entry.item_id, entry.quantity),
             )
 
+    # ------------------------------------------------------------------ 商店库存
+    def seed_shop_stock(self, entry: ShopStock) -> None:
+        """内容初始化库存：仅首次写入库存数量，已有库存只同步价格，避免覆盖运行时状态。"""
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO shop_stock (npc_id, item_id, price, stock)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(npc_id, item_id) DO UPDATE SET price = excluded.price
+                """,
+                (entry.npc_id, entry.item_id, entry.price, entry.stock),
+            )
+
+    def get_shop_stock(self, npc_id: str, item_id: str) -> ShopStock | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM shop_stock WHERE npc_id = ? AND item_id = ?",
+                (npc_id, item_id),
+            ).fetchone()
+        return self._row_to_shop_stock(row) if row else None
+
+    def list_shop_stock(self, npc_id: str) -> list[ShopStock]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT * FROM shop_stock WHERE npc_id = ? ORDER BY item_id",
+                (npc_id,),
+            ).fetchall()
+        return [self._row_to_shop_stock(row) for row in rows]
+
+    def save_shop_stock(self, entry: ShopStock) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO shop_stock (npc_id, item_id, price, stock)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(npc_id, item_id) DO UPDATE SET
+                    price = excluded.price,
+                    stock = excluded.stock
+                """,
+                (entry.npc_id, entry.item_id, entry.price, entry.stock),
+            )
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -619,6 +673,15 @@ class SqliteXiuxianRepository:
             description=row["description"],
             stackable=bool(row["stackable"]),
             effect=json.loads(row["effect"]),
+        )
+
+    @staticmethod
+    def _row_to_shop_stock(row: sqlite3.Row) -> ShopStock:
+        return ShopStock(
+            npc_id=row["npc_id"],
+            item_id=row["item_id"],
+            price=row["price"],
+            stock=row["stock"],
         )
 
     @staticmethod
