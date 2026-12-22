@@ -117,6 +117,21 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "玩家身死",
         "scope": "private",
     },
+    "possession_enter": {
+        "version": 1,
+        "description": "魂穿进入死亡躯体（接管）",
+        "scope": "private",
+    },
+    "possession_advance": {
+        "version": 1,
+        "description": "魂穿状态推进（接管→代管→残魂）",
+        "scope": "private",
+    },
+    "possession_end": {
+        "version": 1,
+        "description": "魂穿结束并回归原生状态",
+        "scope": "private",
+    },
 }
 
 

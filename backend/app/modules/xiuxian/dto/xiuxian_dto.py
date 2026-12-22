@@ -385,6 +385,41 @@ class DeathPoolDTO(BaseModel):
     npcs: list[DeadNpcDTO] = Field(default_factory=list)
 
 
+class PossessionEntryDTO(BaseModel):
+    """魂穿记录投影：状态、锁定与旧识怀疑掷点全部由后端给出。"""
+
+    possession_id: int | None = None
+    player_id: str
+    npc_id: str
+    npc_name: str = ""
+    state: Literal["takeover", "proxy", "remnant"]
+    lock_until_tick: int = 0
+    suspicion_roll: int = 0
+    suspicion_threshold: int = 0
+    detected: bool = False
+    seed: int = 0
+    ended_tick: int = 0
+    created_at: str = ""
+    message: str = ""
+
+
+class PossessionViewDTO(BaseModel):
+    player_id: str
+    state: Literal["native", "takeover", "proxy", "remnant"]
+    possession: PossessionEntryDTO | None = None
+    history: list[PossessionEntryDTO] = Field(default_factory=list)
+    message: str = ""
+
+
+class PossessionEnterRequestDTO(BaseModel):
+    player_id: str
+    npc_id: str
+
+
+class PossessionActionRequestDTO(BaseModel):
+    player_id: str
+
+
 class PanelProjectionDTO(BaseModel):
     player_id: str
     name: str

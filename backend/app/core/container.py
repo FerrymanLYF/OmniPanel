@@ -19,6 +19,7 @@ from app.modules.xiuxian.services.move_service import MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
 from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.possession_service import PossessionService
 from app.modules.xiuxian.services.quest_service import QuestService
 from app.modules.xiuxian.services.relation_service import RelationService
 from app.modules.xiuxian.services.talk_service import TalkService
@@ -122,6 +123,11 @@ def get_cultivation_service() -> CultivationService:
 @lru_cache(maxsize=1)
 def get_death_service() -> DeathService:
     return DeathService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_possession_service() -> PossessionService:
+    return PossessionService(get_xiuxian_repository(), get_event_service())
 
 
 @lru_cache(maxsize=1)

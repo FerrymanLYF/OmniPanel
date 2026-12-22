@@ -18,6 +18,7 @@ from app.core.container import (
     get_npc_service,
     get_panel_projection_service,
     get_player_service,
+    get_possession_service,
     get_quest_service,
     get_talk_service,
     get_tick_service,
@@ -46,6 +47,10 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     NpcSummaryDTO,
     PanelProjectionDTO,
     PlayerViewDTO,
+    PossessionActionRequestDTO,
+    PossessionEnterRequestDTO,
+    PossessionEntryDTO,
+    PossessionViewDTO,
     QuestActionRequestDTO,
     QuestEntryDTO,
     QuestReportResultDTO,
@@ -71,6 +76,10 @@ from app.modules.xiuxian.services.move_service import MoveRuleError, MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
 from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.possession_service import (
+    PossessionError,
+    PossessionService,
+)
 from app.modules.xiuxian.services.quest_service import QuestError, QuestService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
@@ -498,6 +507,75 @@ def list_dead_npcs(
     service: DeathService = Depends(get_death_service),
 ) -> DeathPoolDTO:
     return DeathPoolDTO(**service.pool(within_days))
+
+
+@mvp_router.get(
+    "/possession/{player_id}",
+    response_model=PossessionViewDTO,
+    summary="读取魂穿状态（原生/接管/代管/残魂）",
+)
+def get_possession(
+    player_id: str,
+    service: PossessionService = Depends(get_possession_service),
+) -> PossessionViewDTO:
+    view = service.view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return PossessionViewDTO(**view)
+
+
+@mvp_router.post(
+    "/possession/enter",
+    response_model=PossessionEntryDTO,
+    summary="接管死亡躯体（先到先得 + 短锁 + 旧识怀疑掷点）",
+)
+def enter_possession(
+    payload: PossessionEnterRequestDTO,
+    service: PossessionService = Depends(get_possession_service),
+) -> PossessionEntryDTO:
+    try:
+        entry = service.enter(payload.player_id, payload.npc_id)
+    except PossessionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if entry is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return PossessionEntryDTO(**entry)
+
+
+@mvp_router.post(
+    "/possession/advance",
+    response_model=PossessionEntryDTO,
+    summary="推进魂穿状态（接管→代管→残魂，非法转换被拒）",
+)
+def advance_possession(
+    payload: PossessionActionRequestDTO,
+    service: PossessionService = Depends(get_possession_service),
+) -> PossessionEntryDTO:
+    try:
+        entry = service.advance(payload.player_id)
+    except PossessionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if entry is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return PossessionEntryDTO(**entry)
+
+
+@mvp_router.post(
+    "/possession/release",
+    response_model=PossessionViewDTO,
+    summary="回归原生状态（残魂不可回归）",
+)
+def release_possession(
+    payload: PossessionActionRequestDTO,
+    service: PossessionService = Depends(get_possession_service),
+) -> PossessionViewDTO:
+    try:
+        view = service.release(payload.player_id)
+    except PossessionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return PossessionViewDTO(**view)
 
 
 @mvp_router.get(

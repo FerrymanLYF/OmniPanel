@@ -162,6 +162,19 @@ CREATE TABLE IF NOT EXISTS combats (
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS possessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL,
+    npc_id TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'takeover',
+    lock_until_tick INTEGER NOT NULL DEFAULT 0,
+    suspicion_roll INTEGER NOT NULL DEFAULT 0,
+    suspicion_threshold INTEGER NOT NULL DEFAULT 0,
+    seed INTEGER NOT NULL DEFAULT 0,
+    ended_tick INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -241,6 +254,15 @@ class XiuxianRepository(Protocol):
     def list_combat_history(
         self, player_id: str, limit: int = 10
     ) -> list[Combat]: ...
+    def add_possession(self, record: dict) -> dict: ...
+    def update_possession(self, record_id: int, fields: dict) -> dict | None: ...
+    def get_possession(self, record_id: int) -> dict | None: ...
+    def get_active_possession(self, player_id: str) -> dict | None: ...
+    def get_active_possession_by_npc(self, npc_id: str) -> dict | None: ...
+    def get_locking_possession(self, npc_id: str, tick: int) -> dict | None: ...
+    def list_possession_history(
+        self, player_id: str, limit: int = 10
+    ) -> list[dict]: ...
     def list_events(
         self,
         since: int = 0,
@@ -960,6 +982,124 @@ class SqliteXiuxianRepository:
             ).fetchall()
         return [self._row_to_combat(row) for row in rows]
 
+    # ------------------------------------------------------------------ 魂穿
+    def add_possession(self, record: dict) -> dict:
+        created_at = record.get("created_at") or _now()
+        with self._cursor() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO possessions (
+                    player_id, npc_id, state, lock_until_tick,
+                    suspicion_roll, suspicion_threshold, seed,
+                    ended_tick, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record["player_id"],
+                    record["npc_id"],
+                    record.get("state", "takeover"),
+                    int(record.get("lock_until_tick", 0)),
+                    int(record.get("suspicion_roll", 0)),
+                    int(record.get("suspicion_threshold", 0)),
+                    int(record.get("seed", 0)),
+                    int(record.get("ended_tick", 0)),
+                    created_at,
+                    created_at,
+                ),
+            )
+            record_id = cursor.lastrowid
+        saved = dict(record)
+        saved.update(
+            {
+                "id": record_id,
+                "created_at": created_at,
+                "updated_at": created_at,
+                "ended_tick": int(record.get("ended_tick", 0)),
+            }
+        )
+        return saved
+
+    def update_possession(self, record_id: int, fields: dict) -> dict | None:
+        """更新魂穿记录；无该记录返回 None。"""
+        allowed = {
+            "state",
+            "lock_until_tick",
+            "suspicion_roll",
+            "suspicion_threshold",
+            "seed",
+            "ended_tick",
+        }
+        updates = {key: value for key, value in fields.items() if key in allowed}
+        if not updates:
+            return self.get_possession(record_id)
+        updates["updated_at"] = _now()
+        assignments = ", ".join(f"{key} = ?" for key in updates)
+        with self._cursor() as connection:
+            connection.execute(
+                f"UPDATE possessions SET {assignments} WHERE id = ?",
+                (*updates.values(), record_id),
+            )
+        return self.get_possession(record_id)
+
+    def get_possession(self, record_id: int) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM possessions WHERE id = ?", (record_id,)
+            ).fetchone()
+        return self._row_to_possession(row) if row else None
+
+    def get_active_possession(self, player_id: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM possessions
+                WHERE player_id = ? AND ended_tick = 0
+                ORDER BY id DESC LIMIT 1
+                """,
+                (player_id,),
+            ).fetchone()
+        return self._row_to_possession(row) if row else None
+
+    def get_active_possession_by_npc(self, npc_id: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM possessions
+                WHERE npc_id = ? AND ended_tick = 0
+                ORDER BY id DESC LIMIT 1
+                """,
+                (npc_id,),
+            ).fetchone()
+        return self._row_to_possession(row) if row else None
+
+    def list_possession_history(
+        self, player_id: str, limit: int = 10
+    ) -> list[dict]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM possessions
+                WHERE player_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (player_id, limit),
+            ).fetchall()
+        return [self._row_to_possession(row) for row in rows]
+
+    def get_locking_possession(self, npc_id: str, tick: int) -> dict | None:
+        """返回仍处于短锁窗口内的魂穿记录（用于先到先得判定）。"""
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM possessions
+                WHERE npc_id = ? AND lock_until_tick > ?
+                ORDER BY id DESC LIMIT 1
+                """,
+                (npc_id, tick),
+            ).fetchone()
+        return self._row_to_possession(row) if row else None
+
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         ensure_registered(event.type)
@@ -1086,6 +1226,22 @@ class SqliteXiuxianRepository:
             price=row["price"],
             stock=row["stock"],
         )
+
+    @staticmethod
+    def _row_to_possession(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "player_id": row["player_id"],
+            "npc_id": row["npc_id"],
+            "state": row["state"],
+            "lock_until_tick": row["lock_until_tick"],
+            "suspicion_roll": row["suspicion_roll"],
+            "suspicion_threshold": row["suspicion_threshold"],
+            "seed": row["seed"],
+            "ended_tick": row["ended_tick"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
 
     @staticmethod
     def _row_to_combat(row: sqlite3.Row) -> Combat:

@@ -44,6 +44,8 @@ class DeathService:
                 continue
             if window > 0 and tick - npc.died_tick > window:
                 continue
+            if self.repository.get_active_possession_by_npc(npc.id) is not None:
+                continue
             entries.append(
                 {
                     "npc_id": npc.id,

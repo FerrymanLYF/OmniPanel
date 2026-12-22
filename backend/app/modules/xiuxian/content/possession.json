@@ -1,0 +1,5 @@
+{
+  "lock_ticks": 5,
+  "suspicion_base_threshold": 40,
+  "suspicion_luck_divisor": 5
+}

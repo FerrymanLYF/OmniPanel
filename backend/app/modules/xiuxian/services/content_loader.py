@@ -311,6 +311,27 @@ def load_death() -> dict:
     }
 
 
+def load_possession() -> dict:
+    """加载并校验魂穿配置：短锁节拍与旧识怀疑阈值。"""
+    payload = _read_json("possession.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 possession.json 应为对象")
+    config = {
+        "lock_ticks": _require_int(
+            payload, "lock_ticks", "possession.json", 0, minimum=1
+        ),
+        "suspicion_base_threshold": _require_int(
+            payload, "suspicion_base_threshold", "possession.json", 0, minimum=1
+        ),
+        "suspicion_luck_divisor": _require_int(
+            payload, "suspicion_luck_divisor", "possession.json", 0, minimum=1
+        ),
+    }
+    if config["suspicion_base_threshold"] > 100:
+        raise ContentConfigError("内容配置 possession.json 怀疑阈值不得超过 100")
+    return config
+
+
 def validate_content() -> dict[str, int]:
     """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
 
@@ -325,9 +346,11 @@ def validate_content() -> dict[str, int]:
         "blocked_cells": len(load_map()["blocked"]),
         "cultivation_config": 1,
         "death_config": 1,
+        "possession_config": 1,
     }
     load_cultivation()
     load_death()
+    load_possession()
     load_player()
     return summary
 
