@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from app.modules.xiuxian.models.xiuxian import Npc
+from app.modules.xiuxian.models.xiuxian import Npc, Player
 
 
 class XiuxianModuleStatusDTO(BaseModel):
@@ -32,3 +32,112 @@ class NpcSummaryDTO(BaseModel):
             y=npc.y,
             current_goal=npc.current_goal,
         )
+
+
+class RelationBriefDTO(BaseModel):
+    npc_id: str
+    value: int
+    attitude: str
+
+    @classmethod
+    def from_model(cls, player_id: str, npc_id: str, relation) -> "RelationBriefDTO":
+        from app.modules.xiuxian.services.llm_narrator import attitude_label
+
+        return cls(npc_id=npc_id, value=relation.value, attitude=attitude_label(relation.value))
+
+
+class NpcBriefDTO(BaseModel):
+    id: str
+    name: str
+    role: str
+    x: int
+    y: int
+    current_goal: str
+    relation: RelationBriefDTO
+
+    @classmethod
+    def from_model(cls, npc: Npc, relation) -> "NpcBriefDTO":
+        return cls(
+            id=npc.id,
+            name=npc.name,
+            role=npc.role,
+            x=npc.x,
+            y=npc.y,
+            current_goal=npc.current_goal,
+            relation=RelationBriefDTO.from_model("", npc.id, relation),
+        )
+
+
+class MapMetaDTO(BaseModel):
+    width: int
+    height: int
+    blocked: list[list[int]]
+
+
+class PlayerViewDTO(BaseModel):
+    id: str
+    name: str
+    x: int
+    y: int
+    realm: str
+    stats: dict[str, int]
+    conditions: list[dict[str, str]]
+    task_progress: int
+    nearby_npcs: list[NpcBriefDTO]
+    map: MapMetaDTO
+
+
+class MoveRequestDTO(BaseModel):
+    player_id: str
+    dx: int
+    dy: int
+
+
+class MoveResultDTO(BaseModel):
+    ok: bool
+    player_id: str
+    x: int
+    y: int
+    blocked: bool = False
+    message: str = ""
+
+
+class TalkRequestDTO(BaseModel):
+    player_id: str
+    npc_id: str
+    message: str = Field(min_length=1, max_length=200)
+
+
+class TalkResultDTO(BaseModel):
+    reply: str
+    state_changed: bool
+    relation_delta: int
+
+
+class EventDTO(BaseModel):
+    id: int
+    type: str
+    payload: dict
+    created_at: str
+
+    @classmethod
+    def from_model(cls, event) -> "EventDTO":
+        return cls(id=event.id, type=event.type, payload=event.payload, created_at=event.created_at)
+
+
+class RelationViewDTO(BaseModel):
+    npc_id: str
+    value: int
+    attitude: str
+
+
+class PanelProjectionDTO(BaseModel):
+    player_id: str
+    name: str
+    x: int
+    y: int
+    realm: str
+    stats: dict[str, int]
+    conditions: list[dict[str, str]]
+    task_progress: int
+    relations: list[RelationViewDTO]

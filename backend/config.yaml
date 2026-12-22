@@ -18,6 +18,11 @@ llm:
   model: ""
   api_key_env: OPENAI_API_KEY
 
+xiuxian:
+  # 世界节拍：NPC 按 current_goal 活动的间隔（秒）；测试或演示可置 tick_enabled: false 后单次触发
+  tick_interval_seconds: 30
+  tick_enabled: true
+
 logging:
   level: INFO
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

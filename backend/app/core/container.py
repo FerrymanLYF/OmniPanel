@@ -8,8 +8,15 @@ from app.core.config import Settings, load_settings
 from app.modules.panel.repositories.panel_repository import JsonPanelRepository
 from app.modules.panel.services.panel_service import PanelService
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
-from app.modules.xiuxian.services.llm_narrator import StubNarrator
+from app.modules.xiuxian.services.llm_narrator import Narrator
+from app.modules.xiuxian.services.llm_provider import create_narrator
+from app.modules.xiuxian.services.move_service import MoveService
 from app.modules.xiuxian.services.npc_service import NpcService
+from app.modules.xiuxian.services.panel_projection_service import PanelProjectionService
+from app.modules.xiuxian.services.player_service import PlayerService
+from app.modules.xiuxian.services.relation_service import RelationService
+from app.modules.xiuxian.services.talk_service import TalkService
+from app.modules.xiuxian.services.tick_service import TickService
 
 
 @lru_cache(maxsize=1)
@@ -35,5 +42,40 @@ def get_npc_service() -> NpcService:
 
 
 @lru_cache(maxsize=1)
-def get_narrator() -> StubNarrator:
-    return StubNarrator()
+def get_narrator() -> Narrator:
+    settings = get_settings()
+    return create_narrator(
+        provider=settings.llm_provider,
+        model=settings.llm_model,
+        api_key_env=settings.llm_api_key_env,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_player_service() -> PlayerService:
+    return PlayerService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_move_service() -> MoveService:
+    return MoveService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_relation_service() -> RelationService:
+    return RelationService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_talk_service() -> TalkService:
+    return TalkService(get_xiuxian_repository(), get_narrator())
+
+
+@lru_cache(maxsize=1)
+def get_tick_service() -> TickService:
+    return TickService(get_xiuxian_repository())
+
+
+@lru_cache(maxsize=1)
+def get_panel_projection_service() -> PanelProjectionService:
+    return PanelProjectionService(get_xiuxian_repository())

@@ -20,6 +20,8 @@ class Settings(BaseModel):
     llm_provider: str = "stub"
     llm_model: str = ""
     llm_api_key_env: str = "OPENAI_API_KEY"
+    tick_interval_seconds: int = 30
+    tick_enabled: bool = True
 
     @property
     def definitions_path(self) -> Path:
@@ -45,6 +47,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
     server_section = raw.get("server", {})
     storage_section = raw.get("storage", {})
     llm_section = raw.get("llm", {})
+    xiuxian_section = raw.get("xiuxian", {})
 
     data_dir = Path(storage_section.get("data_dir", "data"))
     if not data_dir.is_absolute():
@@ -60,4 +63,6 @@ def load_settings(config_path: Path | None = None) -> Settings:
         llm_provider=str(llm_section.get("provider", "stub")),
         llm_model=str(llm_section.get("model", "")),
         llm_api_key_env=str(llm_section.get("api_key_env", "OPENAI_API_KEY")),
+        tick_interval_seconds=int(xiuxian_section.get("tick_interval_seconds", 30)),
+        tick_enabled=bool(xiuxian_section.get("tick_enabled", True)),
     )
