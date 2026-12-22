@@ -252,3 +252,17 @@ Swagger UI：`http://127.0.0.1:8000/docs`；OpenAPI JSON：`/openapi.json`。所
 3. **在线 Swagger**：`/docs`、`/openapi.json` 返回 200；`GET /api/panel-definitions` 返回 6 类定义；`GET /api/panels/{instance_id}` 返回含 `blocks` 与 `changed_keys` 的 `PanelViewDTO`。
 4. **前端**：`npm run build` 通过；开发服 `/api` 代理生效；侧栏可见 6 类面板并正确渲染 5 类块。
 5. **样例保护**：两份 `-参考样例.md` 与 `.codebuddy\` 未被改动。
+
+---
+
+## 🌿 Git 协作约定（2026-12-22 新增）
+
+| 分支 | 适用范围 |
+|---|---|
+| `main` | 公共文档、`docs/**`、`.gitignore` |
+| `feature/backend` | 后端改动 `backend/**` |
+| `feature/frontend` | 前端改动 `frontend/**` |
+
+提交信息标题固定为 `type(scope): 简短描述`（type 限 `feat/fix/docs/refactor/style/perf/test/chore/revert`），scope 取最小子模块；标题后空一行，正文用有序列表逐条陈述，工单关联用 `Ref #任务编号` / `Closes #任务编号`，破坏性变更用独立的 `BREAKING CHANGE:` 段落。完整规则见协作文档 `📝 Git Commit 信息规范` 章节。
+
+`和Trae的协作方式/` 已写入 `.gitignore`，永不推送。
