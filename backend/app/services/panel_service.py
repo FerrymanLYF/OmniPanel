@@ -81,7 +81,7 @@ class PanelService:
             )
         return sorted(result, key=lambda item: (item.sort_order, item.id))
 
-    def get_panel(self, instance_id: str) -> PanelViewDTO:
+    def get_panel(self, instance_id: str, mode: str | None = None) -> PanelViewDTO:
         instance = self.repository.get_instance(instance_id)
         if instance is None:
             raise PanelInstanceNotFoundError(instance_id)
@@ -89,7 +89,7 @@ class PanelService:
         if definition is None:
             raise PanelDefinitionNotFoundError(instance.definition_code)
         snapshot = self.repository.get_snapshot(instance_id)
-        return self._assemble(definition, instance, snapshot)
+        return self._assemble(definition, instance, snapshot, mode=mode)
 
     def create_instance(self, payload: PanelInstanceCreateDTO) -> PanelViewDTO:
         definition = self.repository.get_definition(payload.definition_code)
@@ -134,6 +134,7 @@ class PanelService:
         definition: PanelDefinition,
         instance: PanelInstance,
         snapshot: PanelSnapshot,
+        mode: str | None = None,
     ) -> PanelViewDTO:
         permissions = set(instance.permissions or definition.default_permissions)
         values = snapshot.values
@@ -149,6 +150,7 @@ class PanelService:
             if (
                 block_spec.visibility != "always"
                 and block_spec.visibility not in permissions
+                and not (mode == "aggregate" and block_spec.visibility == "aggregate")
             ):
                 continue
 
@@ -168,6 +170,23 @@ class PanelService:
                     }
                 )
 
+            diagnosis = block_spec.diagnosis
+            if block_spec.diagnosis_key:
+                raw_diagnosis = values.get(block_spec.diagnosis_key)
+                if raw_diagnosis is not None:
+                    diagnosis = (
+                        "；".join(str(part) for part in raw_diagnosis)
+                        if isinstance(raw_diagnosis, list)
+                        else str(raw_diagnosis)
+                    )
+
+            items: list[dict] = []
+            if block_spec.type == "list_block":
+                items_key = (block_spec.style or {}).get("items_key")
+                raw_items = values.get(items_key) if isinstance(items_key, str) else None
+                if isinstance(raw_items, list):
+                    items = [item for item in raw_items if isinstance(item, dict)]
+
             blocks.append(
                 BlockViewDTO(
                     key=block_spec.key,
@@ -177,6 +196,8 @@ class PanelService:
                     fields=fields,
                     style=block_spec.style,
                     warning_level=warning_level,
+                    diagnosis=diagnosis,
+                    items=items,
                 )
             )
 
@@ -218,6 +239,11 @@ class PanelService:
             )
 
         raw = values.get(spec.key, spec.default)
+        note = spec.note
+        if spec.note_key:
+            raw_note = values.get(spec.note_key)
+            if raw_note is not None:
+                note = str(raw_note)
         return FieldViewDTO(
             key=spec.key,
             label=spec.label,
@@ -228,6 +254,10 @@ class PanelService:
             changed=spec.key in changed_keys,
             highlight_change=spec.highlight_change,
             locked=False,
+            note=note,
+            tag=spec.tag,
+            status=spec.status,
+            description=spec.description,
         )
 
     @staticmethod

@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { GridStack } from 'gridstack'
 import { getPanel, listPanelDefinitions, listPanels } from './api/panel'
 import PanelWindow from './components/PanelWindow.vue'
+import AggregatePanel from './components/AggregatePanel.vue'
 
 const COLUMNS = 9
 const ROWS = 9
@@ -17,6 +18,7 @@ const definitions = ref([])
 const panels = ref([])
 const selectedId = ref('')
 const windows = ref([])
+const activeView = ref('aggregate')
 const onlyChanged = ref(false)
 const loading = ref(false)
 const error = ref('')
@@ -294,7 +296,7 @@ function onDrop(event) {
 function onResize() {
   clearTimeout(resizeTimer)
   resizeTimer = setTimeout(() => {
-    if (grid) grid.cellHeight(applyGridRowHeight())
+    if (activeView.value === 'debug' && grid) grid.cellHeight(applyGridRowHeight())
   }, 150)
 }
 
@@ -357,11 +359,23 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="sidebar-footer">
+        <div class="view-switch" role="group" aria-label="面板视图切换">
+          <button
+            class="view-switch-btn"
+            :class="{ active: activeView === 'debug' }"
+            @click="activeView = 'debug'"
+          >调试面板</button>
+          <button
+            class="view-switch-btn"
+            :class="{ active: activeView === 'aggregate' }"
+            @click="activeView = 'aggregate'"
+          >聚合面板</button>
+        </div>
         <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer">在线 Swagger ↗</a>
       </div>
     </aside>
 
-    <main class="workspace">
+    <main class="workspace" v-show="activeView === 'debug'">
       <header class="workspace-header">
         <div>
           <h1>面板画布 <span class="window-count">已打开 {{ windows.length }} / {{ MAX_WINDOWS }}</span></h1>
@@ -416,5 +430,7 @@ onBeforeUnmount(() => {
 
       <div v-if="toast" class="toast">{{ toast }}</div>
     </main>
+
+    <AggregatePanel v-show="activeView === 'aggregate'" />
   </div>
 </template>

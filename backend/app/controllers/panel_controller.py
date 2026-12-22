@@ -58,10 +58,11 @@ def list_panels(
 )
 def get_panel(
     instance_id: str,
+    mode: str | None = None,
     service: PanelService = Depends(get_panel_service),
 ) -> PanelViewDTO:
     try:
-        return service.get_panel(instance_id)
+        return service.get_panel(instance_id, mode=mode)
     except PanelInstanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

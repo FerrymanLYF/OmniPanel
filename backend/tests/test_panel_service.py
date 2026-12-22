@@ -193,6 +193,12 @@ def test_api_contract_and_swagger(tmp_path: Path) -> None:
         view = client.get("/api/panels/character_status-linyue").json()
         assert view["title"] == "角色状态面板"
         assert "hp" in view["changed_keys"]
+        assert "note" in view["blocks"][1]["fields"][0]
+
+        legacy_quest = client.get("/api/panels/quest-main-01").json()
+        assert all(block["key"] != "quest_list" for block in legacy_quest["blocks"])
+        aggregate_quest = client.get("/api/panels/quest-main-01?mode=aggregate").json()
+        assert any(block["key"] == "quest_list" and len(block["items"]) == 3 for block in aggregate_quest["blocks"])
 
         created = client.post(
             "/api/panel-instances",
@@ -220,3 +226,29 @@ def test_api_contract_and_swagger(tmp_path: Path) -> None:
         assert bad.status_code == 400
     finally:
         app.dependency_overrides.clear()
+
+
+def test_aggregate_metadata_and_legacy_compatibility(isolated_service: PanelService) -> None:
+    """聚合视图增量字段透传，且旧视图契约与变化项不受影响。"""
+    char_view = isolated_service.get_panel("character_status-linyue")
+    strength = next(
+        field
+        for block in char_view.blocks
+        for field in block.fields
+        if field.key == "strength"
+    )
+    assert strength.note == "比昨天高 2"
+    effects = next(block for block in char_view.blocks if block.key == "effects")
+    assert effects.diagnosis and "3 天" in effects.diagnosis
+    assert "hp" in char_view.changed_keys and "statuses" in char_view.changed_keys
+    assert all(block.items == [] for block in char_view.blocks)
+
+    legacy_quest = isolated_service.get_panel("quest-main-01")
+    assert all(block.key != "quest_list" for block in legacy_quest.blocks)
+    aggregate_quest = isolated_service.get_panel("quest-main-01", mode="aggregate")
+    quest_list = next(block for block in aggregate_quest.blocks if block.key == "quest_list")
+    assert quest_list.type == "list_block"
+    assert len(quest_list.items) == 3
+    assert quest_list.items[2]["status"] == "锁定"
+    assert "progress" in aggregate_quest.changed_keys
+    assert "quest_items" not in aggregate_quest.changed_keys

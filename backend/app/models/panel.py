@@ -12,6 +12,7 @@ BlockType = Literal[
     "info_block",
     "timeline",
     "warning_overlay",
+    "list_block",
 ]
 
 
@@ -28,10 +29,15 @@ class FieldSpec(BaseModel):
     hidden_when_locked: bool = False
     required_permission: str | None = None
     default: Any = None
+    note: str | None = None
+    note_key: str | None = None
+    tag: str | None = None
+    status: str | None = None
+    description: str | None = None
 
 
 class BlockSpec(BaseModel):
-    """块定义：对应前端 5 类通用组件之一。"""
+    """块定义：对应前端通用组件之一。"""
 
     key: str
     type: BlockType
@@ -40,6 +46,8 @@ class BlockSpec(BaseModel):
     fields: list[FieldSpec] = Field(default_factory=list)
     style: dict[str, Any] = Field(default_factory=dict)
     visibility: str = "always"
+    diagnosis: str | None = None
+    diagnosis_key: str | None = None
 
 
 class PanelDefinition(BaseModel):

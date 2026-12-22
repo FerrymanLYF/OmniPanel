@@ -25,8 +25,9 @@ export function listPanels(params = {}) {
   return request(`/panels${suffix}`)
 }
 
-export function getPanel(instanceId) {
-  return request(`/panels/${encodeURIComponent(instanceId)}`)
+export function getPanel(instanceId, mode = '') {
+  const suffix = mode ? `?mode=${encodeURIComponent(mode)}` : ''
+  return request(`/panels/${encodeURIComponent(instanceId)}${suffix}`)
 }
 
 export function createPanelInstance(payload) {
