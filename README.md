@@ -7,7 +7,7 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 - **面板模块（panel）**：用「定义对象 + 实例化对象」的方式，把小说中常见的系统面板（角色状态、系统信息、任务、技能/物品、警告、日志）抽象为可配置、可复用的可视化面板。
 - **真实修仙 OL（xiuxian）**：以 SQLite 世界状态为唯一权威源，NPC 为原生居民，LLM 只负责叙事表达，状态变更由后端规则计算；目前已完成模块化地基与只读投影，正在按排期推进 MVP。
 
-当前阶段（2026-12-22）：**M0 地基基线已完成，面板调试/聚合视图可用，修仙模块可展示只读状态与 NPC 列表；M1/M2 的移动、对话、tick、事件与地图/对话 UI 尚未实施**。
+当前阶段（2026-12-22）：**M0–M3 已完成**（地基基线 → MVP 闭环 → 世界运行与内容），标签 `v0.1.0` / `v0.2.0`；修仙模块已可移动、对话、看世界动态、接任务、用背包与交易，M4（修炼/突破/战斗/魂穿）待推进。
 
 ---
 
@@ -17,10 +17,11 @@ OmniPanel 是一个前后端分离的实践项目，当前包含两条并行的�
 | :--- | :--- | :--- |
 | 面板 / 调试画布 | 6 类面板定义与实例、拖拽/缩放、3×3 画布布局保存、按实例打开/刷新/关闭窗口 | ✅ 可用 |
 | 面板 / 聚合视图 | 共享实体头 + 叠加警告层 + 3 Tab 聚合展示，作为面板模块默认视图 | ✅ 可用 |
-| 修仙 / 后端地基 | 领域模块分层、SQLite 五表与 P1 预留字段、3 位新手村 NPC 种子、NPC 程序层、LLM 叙事 Stub | ✅ 可用 |
-| 修仙 / 只读接口 | `GET /api/xiuxian/health`、`GET /api/xiuxian/npcs` | ✅ 可用 |
-| 修仙 / 前端只读页 | 通过上述接口展示地基状态与 3 位 NPC，带加载、空态、错误与重试 | ✅ 可用 |
-| MVP（M1/M2） | 玩家移动、对话、`relation_delta`、tick、事件轮询、面板投影、地图/对话 UI | ⌛️ 待实施 |
+| 修仙 / 后端地基 | 领域模块分层、SQLite 世界状态（players/npcs/relations/dialogues/world_events/items/inventory/shop_stock/quests/player_quests）、3 位 NPC 种子、LLM 叙事 Stub | ✅ 可用 |
+| 修仙 / MVP 闭环 | 玩家聚合、网格移动、对话与关系规则、tick 后台调度、事件游标与回放、面板投影 | ✅ 可用 |
+| 修仙 / 世界运行与内容 | 事件注册表与保留策略、对话记忆共享、背包/商店/交易事务、任务状态机与事件驱动进度、内容配置外置 + 启动校验 | ✅ 可用 |
+| 修仙 / 前端交互 | 地图与键盘移动、HUD、NPC 列表、对话（含记忆摘要）、背包、商店、任务、事件流（分页 + `tick_seq`） | ✅ 可用 |
+| M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ⌛️ 待实施 |
 
 > 完整排期见 [最小MVP详细排期表.md](docs/最小MVP详细排期表.md) 与 [项目整体排期表.md](docs/项目整体排期表.md)。
 
@@ -71,16 +72,17 @@ npm run dev
 ## 测试与构建
 
 ```bash
-# 后端测试（最近基线：11 passed）
+# 后端测试（最近基线：78 passed）
 cd backend
 python -m pytest tests -q
 
-# 前端生产构建（最近基线：npm run build 通过）
+# 前端生产构建（最近基线：50 modules，构建通过）
 cd frontend
 npm run build
 ```
 
-- 修仙模块首次访问时会自动建表并写入 3 位 NPC 种子，数据文件位于 `backend/data/world.db`。
+- 修仙模块首次访问时会自动建表并写入内容配置中的玩家/NPC 种子，数据文件位于 `backend/data/world.db`。
+- 服务启动时校验 `backend/app/modules/xiuxian/content/*.json`（NPC/地图/玩家/境界/物品/商店/任务），配置缺失或引用非法会直接启动失败。
 - `world.db`、`__pycache__`、`.pytest_cache`、`node_modules`、`dist` 等运行时产物均已忽略，不会进入版本库。
 
 ---
@@ -103,10 +105,11 @@ OmniPanel/
 │  │     │  ├─ models/               #   领域模型
 │  │     │  └─ dto/                  #   API 契约
 │  │     └─ xiuxian/                 # 修仙领域模块
-│  │        ├─ controllers/          #   /api/xiuxian/* 只读接口
-│  │        ├─ services/             #   npc_service.py、llm_narrator.py
-│  │        ├─ repositories/         #   SQLite 仓储（短连接）
-│  │        ├─ models/               #   Player/Npc/Relation/Dialogue/WorldEvent
+│  │        ├─ controllers/          #   /api/xiuxian/* 与 MVP 接口
+│  │        ├─ services/             #   player/move/talk/tick/event/inventory/trade/quest/panel 投影
+│  │        ├─ repositories/         #   SQLite 仓储（短连接 + 显式事务）
+│  │        ├─ models/               #   Player/Npc/Relation/Dialogue/WorldEvent/Item/ShopStock/Quest
+│  │        ├─ content/              #   内容配置：npcs/player/map/realms/items/shops/quests.json
 │  │        └─ dto/                  #   Xiuxian DTO
 │  ├─ data/                          # panel_*.json 定义/实例；world.db 运行时生成
 │  ├─ tests/                         # pytest 用例
@@ -164,6 +167,21 @@ OmniPanel/
 | `PUT` | `/api/panels/{instance_id}/snapshot` | 更新状态快照，用于计算变化项 |
 | `GET` | `/api/xiuxian/health` | 修仙模块地基状态（模块、能力、NPC 数量） |
 | `GET` | `/api/xiuxian/npcs` | 获取当前新手村 NPC 列表（3 位种子 NPC） |
+| `GET` | `/api/player/{pid}` | 玩家完整状态：坐标、属性、附近 NPC（含关系/记忆）与地图元数据 |
+| `POST` | `/api/move` | 网格移动（边界/阻挡校验，纯规则） |
+| `POST` | `/api/talk` | 与 NPC 对话，返回纯文本回复、关系变化与记忆摘要 |
+| `GET` | `/api/dialogues` | 读取最近对话历史（`player_id` + `npc_id` + `limit`） |
+| `GET` | `/api/events` | 事件游标分页：`since` / `before` / `until` / `tail` |
+| `GET` | `/api/events/replay` | 按事件 id 区间回放，用于审计世界演进 |
+| `GET` | `/api/panel/{pid}` | 面板投影：属性、关系、背包与任务 |
+| `GET` | `/api/inventory/{pid}` | 背包视图：气血、灵石与物品数量 |
+| `POST` | `/api/inventory/use` | 使用物品（效果由后端结算） |
+| `POST` | `/api/inventory/drop` | 丢弃物品 |
+| `GET` | `/api/shop/{npc_id}` | 读取 NPC 商店（价格与库存） |
+| `POST` | `/api/trade` | 买入/卖出/赠予，单事务结算 |
+| `GET` | `/api/quests/{pid}` | 任务列表（状态、进度、可接取/可交付标记） |
+| `POST` | `/api/quests/accept` | 接取任务（available → active） |
+| `POST` | `/api/quests/report` | 交付任务并结算奖励（active → completed） |
 
 ---
 
@@ -190,9 +208,11 @@ OmniPanel/
 | 里程碑 | 内容 | 状态 |
 | :--- | :--- | :--- |
 | M0 地基基线 | 模块化拆分、SQLite 世界状态、NPC 种子与叙事 Stub、只读接口、前端模块壳 | ✅ 已完成 |
-| M1 MVP 后端核心闭环 | 玩家、移动、对话、关系值、tick、事件、面板投影 | ⌛️ 待开始 |
-| M2 MVP 前端集成与验收 | 地图、移动、NPC 列表、对话 UI、HUD、事件轮询与 E2E 验收 | ⌛️ 待开始 |
-| M3–M6 | 世界运行与内容、成长与冲突、多人一致性、集成回归与发布 | ⌛️ 待开始 |
+| M1 MVP 后端核心闭环 | 玩家、移动、对话、关系值、tick、事件、面板投影 | ✅ 已完成 |
+| M2 MVP 前端集成与验收 | 地图、移动、NPC 列表、对话 UI、HUD、事件轮询与 E2E 验收 | ✅ 已完成 |
+| M3 世界运行与内容 | 事件体系、对话记忆、背包/交易、任务状态机、内容外置 | ✅ 已完成（`v0.2.0`） |
+| M4 成长与冲突 | 修炼/境界突破、简化战斗、死亡 NPC 池、魂穿状态机 | ⌛️ 下一阶段 |
+| M5–M6 | 多人一致性、集成回归与发布 | ⌛️ 待开始 |
 
 **文档索引**
 
@@ -218,7 +238,7 @@ OmniPanel/
 ## 已知限制
 
 - 当前未接入登录与 RBAC；面板 `permissions` 字段仅作占位，敏感字段屏蔽逻辑尚未与真实鉴权联动。
-- 默认 LLM 为确定性 `stub`，不依赖外部网络；真实模型调用、成本控制与超时回退将在 M1 落地。
-- 修仙模块当前只有只读展示，尚无移动、对话、tick 后台调度与事件轮询的可交互页面。
-- SQLite 单文件方案面向本地 MVP，尚未做多玩家并发压测与 PostgreSQL 迁移。
-- 尚未提供云端部署打包、备份恢复脚本与生产级监控。
+- 默认 LLM 为确定性 `stub`，不依赖外部网络；真实模型调用需在 `config.yaml` 切换 provider 并配置环境变量密钥。
+- 修仙模块尚无修炼/突破、战斗与死亡/魂穿，M4 落地后才形成完整成长闭环。
+- SQLite 单文件方案面向本地 MVP，尚未做多玩家并发压测与 PostgreSQL 迁移（M5 计划内）。
+- 尚未提供云端部署打包、备份恢复脚本与生产级监控（M6 计划内）。
