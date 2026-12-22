@@ -161,6 +161,46 @@ def test_narrator_exception_falls_back(repository: SqliteXiuxianRepository) -> N
         app.dependency_overrides.clear()
 
 
+def test_dialogue_history_endpoint_returns_backend_records(
+    repository: SqliteXiuxianRepository,
+) -> None:
+    client = _client(repository)
+    try:
+        empty = client.get(
+            "/api/dialogues",
+            params={"player_id": "player_default", "npc_id": "npc_qinghe"},
+        )
+        assert empty.status_code == 200
+        assert empty.json() == []
+
+        for message in ("你好", "谢谢"):
+            client.post(
+                "/api/talk",
+                json={
+                    "player_id": "player_default",
+                    "npc_id": "npc_qinghe",
+                    "message": message,
+                },
+            )
+
+        response = client.get(
+            "/api/dialogues",
+            params={"player_id": "player_default", "npc_id": "npc_qinghe", "limit": 5},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert [item["player_msg"] for item in body] == ["你好", "谢谢"]
+        assert {"id", "player_id", "npc_id", "player_msg", "npc_reply", "created_at"} <= set(body[0])
+
+        missing = client.get(
+            "/api/dialogues",
+            params={"player_id": "ghost", "npc_id": "npc_qinghe"},
+        )
+        assert missing.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_relation_bounds_and_history_truncation(repository: SqliteXiuxianRepository) -> None:
     service = TalkService(repository, StubNarrator())
 

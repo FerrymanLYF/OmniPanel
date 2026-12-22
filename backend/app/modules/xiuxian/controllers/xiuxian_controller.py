@@ -18,6 +18,7 @@ from app.core.container import (
     get_tick_service,
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
+    DialogueDTO,
     EventDTO,
     MoveRequestDTO,
     MoveResultDTO,
@@ -134,6 +135,23 @@ def list_events(
         raise HTTPException(status_code=400, detail="since 必须为非负整数")
     events = service.list_events(since=since)
     return [EventDTO.from_model(event) for event in events]
+
+
+@mvp_router.get(
+    "/dialogues",
+    response_model=list[DialogueDTO],
+    summary="读取与指定 NPC 的最近对话历史（MVP-25 对话历史以后端为准）",
+)
+def list_dialogues(
+    player_id: str = Query(description="玩家 id"),
+    npc_id: str = Query(description="NPC id"),
+    limit: int = Query(default=5, ge=1, le=20, description="最近 N 条"),
+    service: TalkService = Depends(get_talk_service),
+) -> list[DialogueDTO]:
+    dialogues = service.list_dialogues(player_id, npc_id, limit=limit)
+    if dialogues is None:
+        raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
+    return [DialogueDTO.from_model(item) for item in dialogues]
 
 
 @mvp_router.get(

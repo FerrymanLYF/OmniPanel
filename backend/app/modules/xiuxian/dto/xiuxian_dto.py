@@ -114,6 +114,26 @@ class TalkResultDTO(BaseModel):
     relation_delta: int
 
 
+class DialogueDTO(BaseModel):
+    id: int | None = None
+    player_id: str
+    npc_id: str
+    player_msg: str
+    npc_reply: str
+    created_at: str
+
+    @classmethod
+    def from_model(cls, dialogue) -> "DialogueDTO":
+        return cls(
+            id=dialogue.id,
+            player_id=dialogue.player_id,
+            npc_id=dialogue.npc_id,
+            player_msg=dialogue.player_msg,
+            npc_reply=dialogue.npc_reply,
+            created_at=dialogue.created_at,
+        )
+
+
 class EventDTO(BaseModel):
     id: int
     type: str

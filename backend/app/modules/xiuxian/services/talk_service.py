@@ -72,6 +72,16 @@ class TalkService:
             relation_delta=delta,
         )
 
+    def list_dialogues(
+        self, player_id: str, npc_id: str, limit: int = RECENT_DIALOGUE_LIMIT
+    ) -> list[Dialogue] | None:
+        """读取对话历史（按时间正序），供前端刷新后仍能复原；玩家/NPC 不存在返回 None。"""
+        if self.repository.get_player(player_id) is None:
+            return None
+        if self.repository.get_npc(npc_id) is None:
+            return None
+        return self.repository.list_dialogues(player_id, npc_id, limit=limit)
+
     def _generate_reply(
         self,
         npc,
