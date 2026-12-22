@@ -149,5 +149,9 @@ def get_quest_service() -> QuestService:
 @lru_cache(maxsize=1)
 def get_panel_projection_service() -> PanelProjectionService:
     return PanelProjectionService(
-        get_xiuxian_repository(), get_quest_service()
+        get_xiuxian_repository(),
+        get_quest_service(),
+        get_cultivation_service(),
+        get_combat_service(),
+        get_possession_service(),
     )

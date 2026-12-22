@@ -112,3 +112,53 @@ export function acceptQuest(playerId, questId) {
 export function reportQuest(playerId, questId) {
   return post('/quests/report', { player_id: playerId, quest_id: questId })
 }
+
+/** 修炼进度：修为、阈值与每日上限全部由后端计算 */
+export function getCultivation(playerId) {
+  return request(`/cultivation/${encodeURIComponent(playerId)}`)
+}
+
+export function cultivate(playerId) {
+  return post('/cultivate', { player_id: playerId })
+}
+
+/** 突破：概率与随机种子由后端生成并记录，前端只展示结果 */
+export function breakthrough(playerId) {
+  return post('/breakthrough', { player_id: playerId })
+}
+
+/** 战斗：当前战斗状态、开战与回合行动 */
+export function getCombat(playerId) {
+  return request(`/combat/${encodeURIComponent(playerId)}`)
+}
+
+export function startCombat(playerId, npcId) {
+  return post('/combat/start', { player_id: playerId, npc_id: npcId })
+}
+
+export function combatAction(playerId, action) {
+  return post('/combat/action', { player_id: playerId, action })
+}
+
+/** 魂穿：状态机查询与转移 */
+export function getPossession(playerId) {
+  return request(`/possession/${encodeURIComponent(playerId)}`)
+}
+
+export function enterPossession(playerId, npcId) {
+  return post('/possession/enter', { player_id: playerId, npc_id: npcId })
+}
+
+export function advancePossession(playerId) {
+  return post('/possession/advance', { player_id: playerId })
+}
+
+export function releasePossession(playerId) {
+  return post('/possession/release', { player_id: playerId })
+}
+
+/** 夺舍候选池：玩家击杀且在有效世界日内，规则由后端裁决 */
+export function getDeadNpcs(withinDays) {
+  const query = withinDays ? `?within_days=${withinDays}` : ''
+  return request(`/dead-npcs${query}`)
+}

@@ -435,3 +435,8 @@ class PanelProjectionDTO(BaseModel):
     relations: list[RelationViewDTO]
     inventory: list[InventoryItemDTO] = Field(default_factory=list)
     quests: list[QuestEntryDTO] = Field(default_factory=list)
+    cultivation: CultivationViewDTO | None = None
+    combat: CombatViewDTO | None = None
+    possession_state: str = "native"
+    possession: PossessionEntryDTO | None = None
+    golden_fingers: list[str] = Field(default_factory=list)

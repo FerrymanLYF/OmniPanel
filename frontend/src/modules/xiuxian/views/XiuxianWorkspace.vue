@@ -2,17 +2,28 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   acceptQuest,
+  advancePossession,
+  breakthrough,
+  combatAction,
+  cultivate,
   dropItem,
+  enterPossession,
+  getCombat,
+  getCultivation,
+  getDeadNpcs,
   getDialogues,
   getEvents,
   getHealth,
   getInventory,
   getPanel,
   getPlayer,
+  getPossession,
   getQuests,
   getShop,
   movePlayer,
+  releasePossession,
   reportQuest,
+  startCombat,
   talkToNpc,
   trade,
   useItem,
@@ -25,6 +36,9 @@ import EventStream from '../components/EventStream.vue'
 import InventoryPanel from '../components/InventoryPanel.vue'
 import QuestPanel from '../components/QuestPanel.vue'
 import ShopPanel from '../components/ShopPanel.vue'
+import CultivationPanel from '../components/CultivationPanel.vue'
+import CombatPanel from '../components/CombatPanel.vue'
+import PossessionPanel from '../components/PossessionPanel.vue'
 
 const PLAYER_ID = 'player_default'
 const POLL_INTERVAL = 5000
@@ -64,6 +78,20 @@ const shop = ref(null)
 const shopError = ref('')
 const shopBusy = ref(false)
 
+const cultivation = ref(null)
+const cultivationError = ref('')
+const cultivationBusy = ref(false)
+
+const combatView = ref(null)
+const combatOpen = ref(false)
+const combatError = ref('')
+const combatBusy = ref(false)
+
+const possession = ref(null)
+const possessionPool = ref([])
+const possessionError = ref('')
+const possessionBusy = ref(false)
+
 const eventsError = ref('')
 const eventsLoading = ref(false)
 const eventsLoadingMore = ref(false)
@@ -90,16 +118,28 @@ async function loadAll() {
   loading.value = true
   error.value = ''
   try {
-    const [playerData, panelData, inventoryData, questData] = await Promise.all([
-      getPlayer(PLAYER_ID),
-      getPanel(PLAYER_ID),
-      getInventory(PLAYER_ID),
-      getQuests(PLAYER_ID),
-    ])
+    const [playerData, panelData, inventoryData, questData, cultivationData, combatData, possessionData, poolData] =
+      await Promise.all([
+        getPlayer(PLAYER_ID),
+        getPanel(PLAYER_ID),
+        getInventory(PLAYER_ID),
+        getQuests(PLAYER_ID),
+        getCultivation(PLAYER_ID),
+        getCombat(PLAYER_ID),
+        getPossession(PLAYER_ID),
+        getDeadNpcs(),
+      ])
     player.value = playerData
     panel.value = panelData
     inventory.value = inventoryData
     quests.value = questData.quests || []
+    cultivation.value = cultivationData
+    possession.value = possessionData
+    possessionPool.value = poolData.npcs || []
+    if (combatData.combat) {
+      combatView.value = combatData.combat
+      combatOpen.value = true
+    }
     inventoryError.value = ''
     questError.value = ''
     if (selectedNpcId.value && !playerData.nearby_npcs.some((npc) => npc.id === selectedNpcId.value)) {
@@ -282,6 +322,119 @@ async function reportQuestById(questId) {
   }
 }
 
+async function doTrain() {
+  if (cultivationBusy.value) return
+  cultivationBusy.value = true
+  cultivationError.value = ''
+  try {
+    const result = await cultivate(PLAYER_ID)
+    notice.value = result.message
+    await loadAll()
+  } catch (err) {
+    cultivationError.value = err.message
+  } finally {
+    cultivationBusy.value = false
+  }
+}
+
+async function doBreakthrough() {
+  if (cultivationBusy.value) return
+  cultivationBusy.value = true
+  cultivationError.value = ''
+  try {
+    const result = await breakthrough(PLAYER_ID)
+    notice.value = result.message
+    await loadAll()
+  } catch (err) {
+    cultivationError.value = err.message
+  } finally {
+    cultivationBusy.value = false
+  }
+}
+
+async function startFight(npcId) {
+  if (combatBusy.value) return
+  combatBusy.value = true
+  combatError.value = ''
+  try {
+    combatView.value = await startCombat(PLAYER_ID, npcId)
+    combatOpen.value = true
+  } catch (err) {
+    combatError.value = err.message
+    combatOpen.value = true
+  } finally {
+    combatBusy.value = false
+  }
+}
+
+async function actInCombat(action) {
+  if (combatBusy.value) return
+  combatBusy.value = true
+  combatError.value = ''
+  try {
+    combatView.value = await combatAction(PLAYER_ID, action)
+    if (combatView.value.finished) {
+      notice.value = `战斗结束：${combatView.value.status}`
+      await loadAll()
+    }
+  } catch (err) {
+    combatError.value = err.message
+  } finally {
+    combatBusy.value = false
+  }
+}
+
+function closeCombat() {
+  if (combatView.value && !combatView.value.finished) return
+  combatOpen.value = false
+  combatError.value = ''
+}
+
+async function doPossessionEnter(npcId) {
+  if (possessionBusy.value) return
+  possessionBusy.value = true
+  possessionError.value = ''
+  try {
+    const result = await enterPossession(PLAYER_ID, npcId)
+    notice.value = result.message
+    await loadAll()
+  } catch (err) {
+    possessionError.value = err.message
+  } finally {
+    possessionBusy.value = false
+  }
+}
+
+async function doPossessionAdvance() {
+  if (possessionBusy.value) return
+  possessionBusy.value = true
+  possessionError.value = ''
+  try {
+    const result = await advancePossession(PLAYER_ID)
+    notice.value = result.message
+    await loadAll()
+  } catch (err) {
+    possessionError.value = err.message
+  } finally {
+    possessionBusy.value = false
+  }
+}
+
+async function doPossessionRelease() {
+  if (possessionBusy.value) return
+  possessionBusy.value = true
+  possessionError.value = ''
+  try {
+    const result = await releasePossession(PLAYER_ID)
+    notice.value = result.message
+    await loadAll()
+  } catch (err) {
+    possessionError.value = err.message
+  } finally {
+    possessionBusy.value = false
+  }
+}
+
 async function loadLatestEvents() {
   eventsLoading.value = true
   try {
@@ -413,6 +566,14 @@ onBeforeUnmount(() => {
         <div class="xiuxian-col">
           <PlayerHud :player="player" :panel="panel" />
 
+          <CultivationPanel
+            :cultivation="cultivation"
+            :busy="cultivationBusy"
+            :error="cultivationError"
+            @train="doTrain"
+            @breakthrough="doBreakthrough"
+          />
+
           <section class="xiuxian-section">
             <div class="xiuxian-section-head">
               <h2>新手村地图</h2>
@@ -446,6 +607,7 @@ onBeforeUnmount(() => {
               @select="selectNpc"
               @talk="openChat"
               @shop="openShop"
+              @fight="startFight"
             />
           </section>
 
@@ -455,6 +617,16 @@ onBeforeUnmount(() => {
             :error="questError"
             @accept="acceptQuestById"
             @report="reportQuestById"
+          />
+
+          <PossessionPanel
+            :possession="possession"
+            :pool="possessionPool"
+            :busy="possessionBusy"
+            :error="possessionError"
+            @enter="doPossessionEnter"
+            @advance="doPossessionAdvance"
+            @release="doPossessionRelease"
           />
 
           <InventoryPanel
@@ -501,6 +673,15 @@ onBeforeUnmount(() => {
       @buy="(itemId) => doTrade('buy', itemId)"
       @sell="(itemId) => doTrade('sell', itemId)"
       @close="closeShop"
+    />
+
+    <CombatPanel
+      v-if="combatOpen"
+      :combat="combatView"
+      :busy="combatBusy"
+      :error="combatError"
+      @action="actInCombat"
+      @close="closeCombat"
     />
   </main>
 </template>

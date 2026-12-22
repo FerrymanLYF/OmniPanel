@@ -229,13 +229,19 @@ def test_breakthrough_api_contract(repository: SqliteXiuxianRepository) -> None:
     response = client.post("/api/breakthrough", json={"player_id": "player_default"})
     assert response.status_code == 200
     body = response.json()
-    assert body["success"] is True
-    assert body["realm"] == "炼气二层"
     assert body["seed"] > 0 and body["record_id"] > 0
+    assert body["roll"] >= 1 and 5 <= body["chance"] <= 95
+    assert body["golden_finger"] is None or body["success"] is True
 
     view = client.get("/api/cultivation/player_default").json()
-    assert view["realm"] == "炼气二层"
-    assert view["required"] == 250
+    if body["success"]:
+        assert body["realm"] == "炼气二层"
+        assert view["realm"] == "炼气二层"
+        assert view["required"] == 250
+    else:
+        assert body["realm"] == "炼气一层"
+        assert body["penalty"] == 20
+        assert view["realm"] == "炼气一层"
 
     assert (
         client.post("/api/breakthrough", json={"player_id": "ghost"}).status_code
