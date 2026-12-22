@@ -10,10 +10,14 @@
 
 from __future__ import annotations
 
+import random
 from datetime import date
 
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.content_loader import load_cultivation, load_realms
+
+CHANCE_MIN = 5
+CHANCE_MAX = 95
 
 
 class CultivationError(ValueError):
@@ -92,6 +96,116 @@ class CultivationService:
             view["message"] = f"潜心修炼，修为 +{gain}"
             return view
 
+    # ------------------------------------------------------------------ 突破
+    def breakthrough(self, player_id: str, seed: int | None = None) -> dict | None:
+        """突破检定：概率、随机种子与掷点全部落库，可复算审计。
+
+        seed 仅在测试或重放时显式传入；正常运行由 SystemRandom 生成并记录。
+        """
+        with self.repository.transaction():
+            player = self.repository.get_player(player_id)
+            if player is None:
+                return None
+
+            realm, next_realm = self._realm_pair(player.realm)
+            if next_realm is None:
+                raise CultivationError("已是当前版本最高境界，无需突破")
+            required = next_realm["cultivation_required"]
+            if player.cultivation < required:
+                raise CultivationError("修为不足，无法突破")
+
+            config = load_cultivation()
+            chance = max(
+                CHANCE_MIN,
+                min(
+                    CHANCE_MAX,
+                    config["breakthrough_base_chance"]
+                    + player.stats.get("luk", 0)
+                    // config["breakthrough_luck_divisor"],
+                ),
+            )
+            if seed is None:
+                seed = random.SystemRandom().randint(1, 2**31 - 1)
+            rng = random.Random(seed)
+            roll = rng.randint(1, 100)
+            success = roll <= chance
+            penalty = 0
+            golden_finger: str | None = None
+
+            if success:
+                player.realm = next_realm["name"]
+                player.cultivation = max(0, player.cultivation - required)
+                if rng.randint(1, 100) <= config["golden_finger_chance"]:
+                    golden_finger = rng.choice(config["golden_fingers"])
+                    self.repository.save_golden_finger(player.id, golden_finger)
+                event_type = "breakthrough"
+            else:
+                penalty = max(
+                    1, required * config["breakthrough_fail_penalty_ratio"] // 100
+                )
+                player.cultivation = max(0, player.cultivation - penalty)
+                event_type = "breakthrough_fail"
+
+            self.repository.save_player(player)
+            record = self.repository.add_breakthrough_record(
+                {
+                    "player_id": player.id,
+                    "from_realm": realm["name"],
+                    "to_realm": player.realm,
+                    "success": success,
+                    "chance": chance,
+                    "roll": roll,
+                    "seed": seed,
+                    "penalty": penalty,
+                    "golden_finger": golden_finger,
+                }
+            )
+            self.events.emit(
+                event_type,
+                {
+                    "player_id": player.id,
+                    "from_realm": realm["name"],
+                    "to_realm": player.realm,
+                    "chance": chance,
+                    "roll": roll,
+                    "seed": seed,
+                    "penalty": penalty,
+                    "golden_finger": golden_finger,
+                    "cultivation": player.cultivation,
+                },
+                player_id=player.id,
+            )
+            if golden_finger:
+                self.events.emit(
+                    "golden_finger",
+                    {"player_id": player.id, "name": golden_finger, "seed": seed},
+                    player_id=player.id,
+                )
+
+            message = (
+                f"突破成功，境界提升至{player.realm}"
+                if success
+                else f"突破失败，修为 -{penalty}"
+            )
+            if golden_finger:
+                message = f"{message}，觉醒金手指「{golden_finger}」"
+            return {
+                "ok": True,
+                "success": success,
+                "from_realm": realm["name"],
+                "to_realm": player.realm,
+                "realm": player.realm,
+                "cultivation": player.cultivation,
+                "chance": chance,
+                "roll": roll,
+                "seed": seed,
+                "penalty": penalty,
+                "golden_finger": golden_finger,
+                "record_id": record["id"],
+                "golden_fingers": self.repository.list_golden_fingers(player.id),
+                "message": message,
+            }
+
     # ------------------------------------------------------------------ 内部
     @staticmethod
     def _realms() -> list[dict]:
@@ -130,4 +244,5 @@ class CultivationService:
             "can_breakthrough": bool(next_realm) and cultivation >= required,
             "daily_used": daily_used,
             "daily_cap": config["daily_cap"],
+            "golden_fingers": self.repository.list_golden_fingers(player.id),
         }

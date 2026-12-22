@@ -129,6 +129,25 @@ CREATE TABLE IF NOT EXISTS player_daily (
     cultivation INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (player_id, day)
 );
+CREATE TABLE IF NOT EXISTS golden_fingers (
+    player_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    acquired_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, name)
+);
+CREATE TABLE IF NOT EXISTS breakthrough_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL,
+    from_realm TEXT NOT NULL,
+    to_realm TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0,
+    chance INTEGER NOT NULL DEFAULT 0,
+    roll INTEGER NOT NULL DEFAULT 0,
+    seed INTEGER NOT NULL DEFAULT 0,
+    penalty INTEGER NOT NULL DEFAULT 0,
+    golden_finger TEXT,
+    created_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 # 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
@@ -188,6 +207,12 @@ class XiuxianRepository(Protocol):
     def save_player_quest(self, entry: PlayerQuest) -> None: ...
     def get_daily_cultivation(self, player_id: str, day: str) -> int: ...
     def add_daily_cultivation(self, player_id: str, day: str, amount: int) -> int: ...
+    def save_golden_finger(self, player_id: str, name: str) -> None: ...
+    def list_golden_fingers(self, player_id: str) -> list[str]: ...
+    def add_breakthrough_record(self, record: dict) -> dict: ...
+    def list_breakthrough_records(
+        self, player_id: str, limit: int = 10
+    ) -> list[dict]: ...
     def list_events(
         self,
         since: int = 0,
@@ -727,6 +752,86 @@ class SqliteXiuxianRepository:
                 (player_id, day),
             ).fetchone()
         return int(row["cultivation"])
+
+    # ------------------------------------------------------------------ 突破与金手指
+    def save_golden_finger(self, player_id: str, name: str) -> None:
+        """记录金手指；同一玩家同名只保留首次获得时间。"""
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO golden_fingers (player_id, name, acquired_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(player_id, name) DO NOTHING
+                """,
+                (player_id, name, _now()),
+            )
+
+    def list_golden_fingers(self, player_id: str) -> list[str]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT name FROM golden_fingers WHERE player_id = ? ORDER BY rowid",
+                (player_id,),
+            ).fetchall()
+        return [row["name"] for row in rows]
+
+    def add_breakthrough_record(self, record: dict) -> dict:
+        """写入突破审计记录（含随机种子与掷点），返回带 id 的完整记录。"""
+        created_at = record.get("created_at") or _now()
+        with self._cursor() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO breakthrough_log (
+                    player_id, from_realm, to_realm, success, chance, roll,
+                    seed, penalty, golden_finger, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record["player_id"],
+                    record["from_realm"],
+                    record["to_realm"],
+                    1 if record.get("success") else 0,
+                    int(record.get("chance", 0)),
+                    int(record.get("roll", 0)),
+                    int(record.get("seed", 0)),
+                    int(record.get("penalty", 0)),
+                    record.get("golden_finger"),
+                    created_at,
+                ),
+            )
+            record_id = cursor.lastrowid
+        saved = dict(record)
+        saved.update({"id": record_id, "created_at": created_at})
+        return saved
+
+    def list_breakthrough_records(
+        self, player_id: str, limit: int = 10
+    ) -> list[dict]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM breakthrough_log
+                WHERE player_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (player_id, limit),
+            ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "player_id": row["player_id"],
+                "from_realm": row["from_realm"],
+                "to_realm": row["to_realm"],
+                "success": bool(row["success"]),
+                "chance": row["chance"],
+                "roll": row["roll"],
+                "seed": row["seed"],
+                "penalty": row["penalty"],
+                "golden_finger": row["golden_finger"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
 
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:

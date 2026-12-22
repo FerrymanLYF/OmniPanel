@@ -301,6 +301,26 @@ class CultivationViewDTO(BaseModel):
     daily_cap: int = 0
     gained: int = 0
     message: str = ""
+    golden_fingers: list[str] = Field(default_factory=list)
+
+
+class BreakthroughResultDTO(BaseModel):
+    """突破结果：概率、掷点与随机种子一并返回，便于复算审计。"""
+
+    ok: bool
+    success: bool
+    from_realm: str
+    to_realm: str
+    realm: str
+    cultivation: int
+    chance: int
+    roll: int
+    seed: int
+    penalty: int = 0
+    golden_finger: str | None = None
+    record_id: int
+    message: str
+    golden_fingers: list[str] = Field(default_factory=list)
 
 
 class CultivateRequestDTO(BaseModel):

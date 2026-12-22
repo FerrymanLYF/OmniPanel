@@ -22,6 +22,7 @@ from app.core.container import (
     get_trade_service,
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
+    BreakthroughResultDTO,
     CultivateRequestDTO,
     CultivationViewDTO,
     DialogueDTO,
@@ -404,6 +405,24 @@ def cultivate(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return CultivationViewDTO(**result)
+
+
+@mvp_router.post(
+    "/breakthrough",
+    response_model=BreakthroughResultDTO,
+    summary="突破境界（概率与随机种子由后端生成并落库可审计）",
+)
+def breakthrough(
+    payload: CultivateRequestDTO,
+    service: CultivationService = Depends(get_cultivation_service),
+) -> BreakthroughResultDTO:
+    try:
+        result = service.breakthrough(payload.player_id)
+    except CultivationError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return BreakthroughResultDTO(**result)
 
 
 @mvp_router.get(

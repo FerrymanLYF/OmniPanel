@@ -82,6 +82,21 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "玩家修炼并获得修为",
         "scope": "private",
     },
+    "breakthrough": {
+        "version": 1,
+        "description": "突破成功并提升境界",
+        "scope": "private",
+    },
+    "breakthrough_fail": {
+        "version": 1,
+        "description": "突破失败并扣除修为",
+        "scope": "private",
+    },
+    "golden_finger": {
+        "version": 1,
+        "description": "突破成功时觉醒金手指",
+        "scope": "private",
+    },
 }
 
 

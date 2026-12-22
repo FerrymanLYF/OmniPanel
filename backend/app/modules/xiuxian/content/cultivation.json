@@ -2,5 +2,10 @@
   "daily_cap": 200,
   "base_gain": 10,
   "spirit_divisor": 10,
-  "realm_bonus": 2
+  "realm_bonus": 2,
+  "breakthrough_base_chance": 70,
+  "breakthrough_luck_divisor": 5,
+  "breakthrough_fail_penalty_ratio": 20,
+  "golden_finger_chance": 15,
+  "golden_fingers": ["紫府灵根", "过目不忘", "丹心自明"]
 }

@@ -244,7 +244,7 @@ def load_player() -> dict:
 
 
 def load_cultivation() -> dict:
-    """加载并校验修炼配置：每日上限与基础收益必须为正整数。"""
+    """加载并校验修炼配置：每日上限、收益系数、突破概率与金手指池。"""
     payload = _read_json("cultivation.json")
     if not isinstance(payload, dict):
         raise ContentConfigError("内容配置 cultivation.json 应为对象")
@@ -257,7 +257,34 @@ def load_cultivation() -> dict:
         "realm_bonus": _require_int(
             payload, "realm_bonus", "cultivation.json", 0, minimum=0
         ),
+        "breakthrough_base_chance": _require_int(
+            payload, "breakthrough_base_chance", "cultivation.json", 0, minimum=1
+        ),
+        "breakthrough_luck_divisor": _require_int(
+            payload, "breakthrough_luck_divisor", "cultivation.json", 0, minimum=1
+        ),
+        "breakthrough_fail_penalty_ratio": _require_int(
+            payload, "breakthrough_fail_penalty_ratio", "cultivation.json", 0, minimum=0
+        ),
+        "golden_finger_chance": _require_int(
+            payload, "golden_finger_chance", "cultivation.json", 0, minimum=0
+        ),
     }
+    if config["breakthrough_base_chance"] > 100:
+        raise ContentConfigError("内容配置 cultivation.json 突破基础概率不得超过 100")
+    if config["golden_finger_chance"] > 100:
+        raise ContentConfigError("内容配置 cultivation.json 金手指概率不得超过 100")
+    fingers = payload.get("golden_fingers", [])
+    if not isinstance(fingers, list) or not fingers:
+        raise ContentConfigError(
+            "内容配置 cultivation.json 的 golden_fingers 应为非空数组"
+        )
+    for finger in fingers:
+        if not isinstance(finger, str) or not finger.strip():
+            raise ContentConfigError(
+                "内容配置 cultivation.json 的 golden_fingers 每项应为非空字符串"
+            )
+    config["golden_fingers"] = fingers
     return config
 
 
@@ -273,8 +300,9 @@ def validate_content() -> dict[str, int]:
         "npcs": len(load_npcs()),
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
-        "cultivation_config": len(load_cultivation()),
+        "cultivation_config": 1,
     }
+    load_cultivation()
     load_player()
     return summary
 
