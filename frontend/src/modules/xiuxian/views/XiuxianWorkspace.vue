@@ -167,6 +167,7 @@ const KEY_MOVES = {
 
 function onWindowKeydown(event) {
   if (chatOpen.value) return
+  if (event.repeat) return
   if (!rootEl.value || rootEl.value.offsetParent === null) return
   const tag = (event.target?.tagName || '').toLowerCase()
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return

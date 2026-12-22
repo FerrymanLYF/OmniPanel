@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
   npc: { type: Object, default: null },
@@ -14,6 +14,21 @@ const emit = defineEmits(['send', 'close'])
 
 const draft = ref('')
 const listEl = ref(null)
+const inputEl = ref(null)
+
+// 窗口级监听 Esc：发送后按钮禁用会导致焦点离开弹层，仅靠宿主元素冒泡会失效
+function onWindowKeydown(event) {
+  if (event.key === 'Escape') emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+  inputEl.value?.focus()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
+})
 
 watch(
   () => props.history.length,
@@ -36,22 +51,11 @@ function submit() {
   if (!text || props.sending) return
   emit('send', text)
 }
-
-function onKeydown(event) {
-  if (event.key === 'Escape') {
-    emit('close')
-    return
-  }
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault()
-    submit()
-  }
-}
 </script>
 
 <template>
   <div class="xiuxian-chat-backdrop" @click.self="emit('close')">
-    <section class="xiuxian-chat" @keydown="onKeydown">
+    <section class="xiuxian-chat">
       <header class="xiuxian-chat-head">
         <div>
           <h3>{{ npc ? npc.name : '对话' }}</h3>
@@ -87,6 +91,7 @@ function onKeydown(event) {
 
       <footer class="xiuxian-chat-foot">
         <input
+          ref="inputEl"
           v-model="draft"
           class="xiuxian-chat-input"
           type="text"
