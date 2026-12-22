@@ -122,6 +122,7 @@ def test_load_env_script_masks_and_injects(tmp_path: Path) -> None:
                 "# 注释行不加载",
                 "OPENAI_MODEL=from-env-file",
                 "OPENAI_API_KEY=sk-secret-value",
+                "OMNIPANEL_LLM_API_KEY_ENV=DEEPSEEK_API_KEY",
                 'QUOTED="a b"',
                 "INLINE=value # 行尾注释",
                 "",
@@ -150,6 +151,8 @@ def test_load_env_script_masks_and_injects(tmp_path: Path) -> None:
     assert "OPENAI_MODEL=from-env-file" in preview.stdout
     assert "***" in preview.stdout
     assert "sk-secret-value" not in preview.stdout
+    # 变量名本身不是密钥，不应被脱敏
+    assert "OMNIPANEL_LLM_API_KEY_ENV=DEEPSEEK_API_KEY" in preview.stdout
 
     inject = subprocess.run(
         [
@@ -170,3 +173,32 @@ def test_load_env_script_masks_and_injects(tmp_path: Path) -> None:
     assert inject.returncode == 0, inject.stderr
     lines = [line.strip() for line in inject.stdout.splitlines() if line.strip()]
     assert lines[-3:] == ["from-env-file", "a b", "value"]
+
+
+def test_empty_value_inherits_existing_env(tmp_path: Path) -> None:
+    """密钥可只存系统环境变量：.env 留空时脚本应从已有环境变量注入到进程。"""
+    pwsh = shutil.which("pwsh") or shutil.which("powershell")
+    if pwsh is None:
+        pytest.skip("当前环境没有 PowerShell，跳过脚本验证")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("OMNIPANEL_TEST_INHERIT=\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            pwsh,
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "$env:OMNIPANEL_TEST_INHERIT='from-system'; "
+            f"& '{LOAD_ENV_SCRIPT}' -Path '{env_file}'; "
+            "Write-Output $env:OMNIPANEL_TEST_INHERIT",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "from-system"

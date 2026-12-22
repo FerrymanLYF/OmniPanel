@@ -2,7 +2,7 @@
 #
 # 设计约束：
 # - 应用只读 os.environ，不直接解析 .env；本脚本是唯一的 .env 读取入口；
-# - 空值跳过，避免模板里的空 key 清空已有系统环境变量；
+# - 空值跳过写入，但会依次从进程/用户级/机器级环境变量取值注入（密钥可只存系统环境变量）；
 # - 输出只展示键名，含 KEY/TOKEN/SECRET/PASSWORD 的值统一脱敏。
 [CmdletBinding()]
 param(
@@ -28,6 +28,7 @@ if (-not (Test-Path -LiteralPath $Path)) {
 
 $resolved = (Resolve-Path -LiteralPath $Path).Path
 $loaded = [ordered]@{}
+$origins = @{}
 $sensitivePattern = "KEY|TOKEN|SECRET|PASSWORD"
 
 foreach ($line in Get-Content -LiteralPath $resolved -Encoding UTF8) {
@@ -53,7 +54,21 @@ foreach ($line in Get-Content -LiteralPath $resolved -Encoding UTF8) {
         $value = $Matches['body'].Trim()
     }
 
-    if ($value -eq "") { continue }
+    if ($value -eq "") {
+        # 空值不落盘密钥：依次从进程/用户级/机器级环境变量取值注入，便于密钥只存系统环境变量
+        $value = [Environment]::GetEnvironmentVariable($key, "Process")
+        if (-not $value) {
+            $value = [Environment]::GetEnvironmentVariable($key, "User")
+        }
+        if (-not $value) {
+            $value = [Environment]::GetEnvironmentVariable($key, "Machine")
+        }
+        if (-not $value) { continue }
+        $origins[$key] = "系统环境变量"
+    } else {
+        $origins[$key] = ".env"
+    }
+
     $loaded[$key] = $value
 
     if (-not $Print) {
@@ -62,8 +77,10 @@ foreach ($line in Get-Content -LiteralPath $resolved -Encoding UTF8) {
 }
 
 foreach ($key in $loaded.Keys) {
-    $display = if ($key -match $sensitivePattern) { "***" } else { $loaded[$key] }
-    Write-Host ("  {0}={1}" -f $key, $display)
+    $isSecret = ($key -match $sensitivePattern) -and ($key -notmatch '_ENV$')
+    $display = if ($isSecret) { "***" } else { $loaded[$key] }
+    $origin = if ($origins[$key] -eq "系统环境变量") { "（来自系统环境变量）" } else { "" }
+    Write-Host ("  {0}={1}{2}" -f $key, $display, $origin)
 }
 
 if ($Print) {
