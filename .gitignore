@@ -1,0 +1,23 @@
+# 本地协作文档（不推送）
+和Trae的协作方式/
+
+# IDE 本地数据与技能包
+.codebuddy/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / 前端构建产物
+frontend/node_modules/
+frontend/dist/
+
+# 环境与日志
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

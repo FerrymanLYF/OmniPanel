@@ -1,0 +1,280 @@
+{
+  "definitions": [
+    {
+      "code": "character_status",
+      "title": "角色状态面板",
+      "icon": "🧾",
+      "category": "character",
+      "sort_order": 1,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "profile",
+          "type": "entity_card",
+          "title": "角色档案",
+          "collapsible": true,
+          "fields": [
+            {"key": "name", "label": "姓名"},
+            {"key": "race", "label": "种族"},
+            {"key": "job", "label": "职业"},
+            {"key": "level", "label": "等级", "format": "Lv.{}"},
+            {"key": "title", "label": "称号"},
+            {"key": "faction", "label": "阵营"}
+          ]
+        },
+        {
+          "key": "attributes",
+          "type": "status_block",
+          "title": "基础与战斗属性",
+          "collapsible": true,
+          "fields": [
+            {"key": "hp", "label": "生命", "value_type": "progress", "unit": "/100", "highlight_change": true, "thresholds": {"*": "#22c55e"}},
+            {"key": "mp", "label": "法力", "value_type": "progress", "unit": "/60", "highlight_change": true},
+            {"key": "stamina", "label": "体力", "value_type": "progress", "unit": "/80", "highlight_change": true},
+            {"key": "spirit", "label": "精神", "value_type": "progress", "unit": "/50", "highlight_change": true},
+            {"key": "strength", "label": "力量", "highlight_change": true},
+            {"key": "agility", "label": "敏捷", "highlight_change": true},
+            {"key": "intelligence", "label": "智力", "highlight_change": true},
+            {"key": "perception", "label": "感知", "highlight_change": true},
+            {"key": "charisma", "label": "魅力", "highlight_change": true}
+          ]
+        },
+        {
+          "key": "effects",
+          "type": "status_block",
+          "title": "异常状态与增益",
+          "collapsible": true,
+          "fields": [
+            {"key": "statuses", "label": "状态", "value_type": "list", "highlight_change": true},
+            {"key": "buffs", "label": "增益", "value_type": "list", "highlight_change": true}
+          ]
+        },
+        {
+          "key": "comment",
+          "type": "info_block",
+          "title": "系统评价",
+          "collapsible": false,
+          "fields": [
+            {"key": "comment", "label": "评语"}
+          ]
+        }
+      ]
+    },
+    {
+      "code": "system_info",
+      "title": "系统信息面板",
+      "icon": "⚙️",
+      "category": "system",
+      "sort_order": 2,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "overview",
+          "type": "info_block",
+          "title": "系统概要",
+          "collapsible": false,
+          "fields": [
+            {"key": "system_name", "label": "系统名称"},
+            {"key": "version", "label": "版本"},
+            {"key": "permission_level", "label": "当前权限"},
+            {"key": "modules", "label": "可用模块", "value_type": "list"},
+            {"key": "limits", "label": "规则限制"}
+          ]
+        },
+        {
+          "key": "notice",
+          "type": "info_block",
+          "title": "公告栏",
+          "collapsible": true,
+          "fields": [
+            {"key": "notice", "label": "公告"},
+            {"key": "maintenance", "label": "维护通知"}
+          ]
+        }
+      ]
+    },
+    {
+      "code": "quest",
+      "title": "任务面板",
+      "icon": "📜",
+      "category": "quest",
+      "sort_order": 3,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "quest_card",
+          "type": "entity_card",
+          "title": "任务卡",
+          "collapsible": false,
+          "fields": [
+            {"key": "quest_name", "label": "任务名称"},
+            {"key": "quest_type", "label": "类型"},
+            {"key": "difficulty", "label": "难度"},
+            {"key": "recommended_level", "label": "推荐等级", "format": "Lv.{}"}
+          ]
+        },
+        {
+          "key": "progress",
+          "type": "status_block",
+          "title": "进度与时限",
+          "collapsible": false,
+          "fields": [
+            {"key": "progress", "label": "完成进度", "value_type": "progress", "unit": "%", "highlight_change": true},
+            {"key": "countdown", "label": "剩余时限", "value_type": "countdown"}
+          ]
+        },
+        {
+          "key": "objectives",
+          "type": "timeline",
+          "title": "任务目标",
+          "collapsible": true,
+          "fields": [
+            {"key": "objectives", "label": "目标节点", "value_type": "list"}
+          ]
+        },
+        {
+          "key": "reward_penalty",
+          "type": "info_block",
+          "title": "奖励与失败惩罚",
+          "collapsible": true,
+          "fields": [
+            {"key": "reward", "label": "奖励预览"},
+            {"key": "penalty", "label": "失败惩罚"}
+          ]
+        }
+      ]
+    },
+    {
+      "code": "skill_item",
+      "title": "技能/物品面板",
+      "icon": "✨",
+      "category": "growth",
+      "sort_order": 4,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "entry_card",
+          "type": "entity_card",
+          "title": "技能/物品卡",
+          "collapsible": false,
+          "fields": [
+            {"key": "entry_name", "label": "名称"},
+            {"key": "entry_type", "label": "分类"},
+            {"key": "quality", "label": "品质", "thresholds": {"精良": "#3b82f6", "稀有": "#a855f7", "史诗": "#f97316"}},
+            {"key": "quantity", "label": "数量", "unit": "件"}
+          ]
+        },
+        {
+          "key": "metrics",
+          "type": "status_block",
+          "title": "等级与参数",
+          "collapsible": true,
+          "fields": [
+            {"key": "level", "label": "等级", "format": "Lv.{}", "highlight_change": true},
+            {"key": "proficiency", "label": "熟练度", "value_type": "progress", "unit": "%", "highlight_change": true},
+            {"key": "cost", "label": "消耗"},
+            {"key": "cooldown", "label": "冷却"}
+          ]
+        },
+        {
+          "key": "appraisal",
+          "type": "info_block",
+          "title": "鉴定与描述",
+          "collapsible": true,
+          "fields": [
+            {"key": "description", "label": "描述"},
+            {"key": "hidden_property", "label": "隐藏属性", "required_permission": "admin", "hidden_when_locked": true}
+          ]
+        },
+        {
+          "key": "upgrade",
+          "type": "timeline",
+          "title": "进阶路线",
+          "collapsible": true,
+          "fields": [
+            {"key": "upgrade_path", "label": "路线", "value_type": "list"}
+          ]
+        }
+      ]
+    },
+    {
+      "code": "warning",
+      "title": "警告/异常面板",
+      "icon": "⚠️",
+      "category": "alert",
+      "sort_order": 5,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "alert",
+          "type": "warning_overlay",
+          "title": "异常警报",
+          "collapsible": false,
+          "fields": [
+            {"key": "severity", "label": "警告等级", "thresholds": {"提示": "#3b82f6", "警告": "#eab308", "严重": "#f97316", "致命": "#ef4444"}},
+            {"key": "source", "label": "异常来源"},
+            {"key": "message", "label": "警报内容"}
+          ]
+        },
+        {
+          "key": "impact",
+          "type": "info_block",
+          "title": "影响与建议",
+          "collapsible": false,
+          "fields": [
+            {"key": "impact", "label": "影响范围"},
+            {"key": "suggestion", "label": "建议操作"},
+            {"key": "restricted_detail", "label": "受限信息", "required_permission": "admin", "hidden_when_locked": true}
+          ]
+        },
+        {
+          "key": "countdown",
+          "type": "timeline",
+          "title": "处置倒计时",
+          "collapsible": true,
+          "fields": [
+            {"key": "countdown", "label": "倒计时", "value_type": "countdown"}
+          ]
+        }
+      ]
+    },
+    {
+      "code": "log",
+      "title": "日志/记录面板",
+      "icon": "🕒",
+      "category": "history",
+      "sort_order": 6,
+      "default_permissions": ["user", "admin"],
+      "blocks": [
+        {
+          "key": "timeline",
+          "type": "timeline",
+          "title": "事件时间线",
+          "collapsible": false,
+          "fields": [
+            {"key": "events", "label": "关键事件", "value_type": "list"}
+          ]
+        },
+        {
+          "key": "cause",
+          "type": "info_block",
+          "title": "因果与来源",
+          "collapsible": true,
+          "fields": [
+            {"key": "cause", "label": "因果链"},
+            {"key": "source", "label": "记录来源"}
+          ]
+        },
+        {
+          "key": "diff",
+          "type": "status_block",
+          "title": "属性变化对比",
+          "collapsible": true,
+          "fields": [
+            {"key": "changed_summary", "label": "变化摘要", "highlight_change": true}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# OmniPanel 应用配置（基于 py-scaffold-kit 生成的模板改造）
+app:
+  name: OmniPanel
+  version: "1.0.0"
+  environment: development
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+storage:
+  # 相对路径按 backend/ 根目录解析；后续替换数据库时仅改仓储实现
+  data_dir: data
+
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

@@ -1,0 +1,52 @@
+"""加载 py-scaffold-kit 生成的 config.yaml，提供应用配置。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseModel):
+    app_name: str = "OmniPanel"
+    version: str = "1.0.0"
+    environment: str = "development"
+    host: str = "0.0.0.0"
+    port: int = 8000
+    data_dir: Path = BACKEND_ROOT / "data"
+
+    @property
+    def definitions_path(self) -> Path:
+        return self.data_dir / "panel_definitions.json"
+
+    @property
+    def instances_path(self) -> Path:
+        return self.data_dir / "panel_instances.json"
+
+
+def load_settings(config_path: Path | None = None) -> Settings:
+    """读取 YAML 配置；data_dir 相对路径按 backend 根目录解析。"""
+    path = config_path or BACKEND_ROOT / "config.yaml"
+    raw: dict = {}
+    if path.exists():
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+    app_section = raw.get("app", {})
+    server_section = raw.get("server", {})
+    storage_section = raw.get("storage", {})
+
+    data_dir = Path(storage_section.get("data_dir", "data"))
+    if not data_dir.is_absolute():
+        data_dir = BACKEND_ROOT / data_dir
+
+    return Settings(
+        app_name=app_section.get("name", "OmniPanel"),
+        version=str(app_section.get("version", "1.0.0")),
+        environment=app_section.get("environment", "development"),
+        host=server_section.get("host", "0.0.0.0"),
+        port=int(server_section.get("port", 8000)),
+        data_dir=data_dir,
+    )
