@@ -479,7 +479,7 @@ async function doPossessionRelease() {
 async function loadLatestEvents() {
   eventsLoading.value = true
   try {
-    const page = await getEvents(0, { limit: EVENTS_PAGE, tail: true })
+    const page = await getEvents(0, { limit: EVENTS_PAGE, tail: true, playerId: playerId.value })
     events.value = page.slice().reverse().slice(0, MAX_EVENTS)
     if (page.length) {
       lastEventId.value = Math.max(...page.map((item) => item.id))
@@ -498,7 +498,7 @@ async function loadOlderEvents() {
   if (eventsLoadingMore.value || !oldestEventId.value) return
   eventsLoadingMore.value = true
   try {
-    const page = await getEvents(0, { limit: EVENTS_PAGE, before: oldestEventId.value })
+    const page = await getEvents(0, { limit: EVENTS_PAGE, before: oldestEventId.value, playerId: playerId.value })
     if (page.length) {
       const seen = new Set(events.value.map((item) => item.id))
       const older = page.filter((item) => !seen.has(item.id)).slice().reverse()
@@ -517,7 +517,7 @@ async function loadOlderEvents() {
 async function pollEvents() {
   if (!polling) return
   try {
-    const list = await getEvents(lastEventId.value)
+    const list = await getEvents(lastEventId.value, { playerId: playerId.value })
     if (list.length) {
       const seen = new Set(events.value.map((item) => item.id))
       const fresh = list.filter((item) => !seen.has(item.id))

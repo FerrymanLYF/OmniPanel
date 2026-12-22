@@ -197,6 +197,9 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("npcs", "died_tick", "INTEGER NOT NULL DEFAULT 0"),
     ("npcs", "killer_type", "TEXT NOT NULL DEFAULT ''"),
     ("npcs", "killer_id", "TEXT"),
+    # M5-04 事件可见性：公共事件所有玩家可见，私有事件仅归属玩家可见
+    ("world_events", "scope", "TEXT NOT NULL DEFAULT 'public'"),
+    ("world_events", "owner_player_id", "TEXT"),
 )
 
 DEFAULT_TICK_SEQ = "0"
@@ -277,6 +280,7 @@ class XiuxianRepository(Protocol):
         limit: int | None = None,
         before: int | None = None,
         until: int | None = None,
+        player_id: str | None = None,
     ) -> list[WorldEvent]: ...
     def latest_event_id(self) -> int: ...
     def prune_events(
@@ -1161,11 +1165,15 @@ class SqliteXiuxianRepository:
         payload.setdefault("tick_seq", self._current_tick_seq())
         with self._cursor() as connection:
             cursor = connection.execute(
-                "INSERT INTO world_events (type, payload, created_at) VALUES (?, ?, ?)",
+                "INSERT INTO world_events"
+                " (type, payload, created_at, scope, owner_player_id)"
+                " VALUES (?, ?, ?, ?, ?)",
                 (
                     event.type,
                     json.dumps(payload, ensure_ascii=False),
                     created_at,
+                    event.scope,
+                    event.owner_player_id,
                 ),
             )
             event_id = cursor.lastrowid
@@ -1188,8 +1196,13 @@ class SqliteXiuxianRepository:
         limit: int | None = None,
         before: int | None = None,
         until: int | None = None,
+        player_id: str | None = None,
     ) -> list[WorldEvent]:
-        """按 id 游标读取事件：since 之后的增量，或 before 之前的最近 limit 条（用于加载更多）。"""
+        """按 id 游标读取事件：since 之后的增量，或 before 之前的最近 limit 条（用于加载更多）。
+
+        player_id 非空时只返回「公共事件 + 该玩家自己的私有事件」，用于多玩家可见性隔离；
+        审计与回放不传该参数即可拿到全量。
+        """
         sql = "SELECT * FROM world_events WHERE id > ?"
         params: list[object] = [since]
         if until is not None:
@@ -1198,6 +1211,9 @@ class SqliteXiuxianRepository:
         if before is not None:
             sql += " AND id < ?"
             params.append(before)
+        if player_id is not None:
+            sql += " AND (scope = 'public' OR owner_player_id = ?)"
+            params.append(player_id)
         if before is not None and limit is not None:
             sql += " ORDER BY id DESC LIMIT ?"
             params.append(limit)
@@ -1214,6 +1230,8 @@ class SqliteXiuxianRepository:
                 type=row["type"],
                 payload=json.loads(row["payload"]),
                 created_at=row["created_at"],
+                scope=row["scope"],
+                owner_player_id=row["owner_player_id"],
             )
             for row in rows
         ]

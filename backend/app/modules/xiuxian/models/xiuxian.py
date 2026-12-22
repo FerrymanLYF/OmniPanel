@@ -72,6 +72,9 @@ class WorldEvent(BaseModel):
     type: str
     payload: dict[str, Any] = Field(default_factory=dict)
     created_at: str = ""
+    # 可见范围：public 世界共享，private 仅 owner_player_id 本人可见（M5-04）
+    scope: str = "public"
+    owner_player_id: str | None = None
 
 
 class Item(BaseModel):

@@ -12,7 +12,7 @@ from typing import Callable
 
 from app.modules.xiuxian.models.xiuxian import WorldEvent
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
-from app.modules.xiuxian.services.event_registry import ensure_registered
+from app.modules.xiuxian.services.event_registry import ensure_registered, is_public
 
 logger = logging.getLogger("app.xiuxian.event")
 
@@ -37,8 +37,15 @@ class EventService:
         player_id: str | None = None,
     ) -> WorldEvent:
         ensure_registered(event_type)
+        # 可见范围由注册表决定：private 事件只归属到发起玩家，public 事件全员可见
+        scope = "public" if is_public(event_type) else "private"
         event = self.repository.add_event(
-            WorldEvent(type=event_type, payload=payload)
+            WorldEvent(
+                type=event_type,
+                payload=payload,
+                scope=scope,
+                owner_player_id=player_id if scope == "private" else None,
+            )
         )
         for listener in list(self._listeners):
             try:

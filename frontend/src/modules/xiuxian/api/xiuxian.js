@@ -46,11 +46,12 @@ export function talkToNpc(playerId, npcId, message) {
 }
 
 /** 按事件 id 游标增量拉取世界事件；before 向前翻页，tail 取最近一页（首屏） */
-export function getEvents(since = 0, { limit, before, tail } = {}) {
+export function getEvents(since = 0, { limit, before, tail, playerId } = {}) {
   const query = new URLSearchParams({ since: String(since) })
   if (limit) query.set('limit', String(limit))
   if (before) query.set('before', String(before))
   if (tail) query.set('tail', 'true')
+  if (playerId) query.set('player_id', playerId)
   return request(`/events?${query.toString()}`)
 }
 

@@ -113,6 +113,7 @@ def test_event_stream_is_shared_and_ordered(tmp_path: Path) -> None:
     assert moves.move("player_default", 1, 0)[0] is True
     assert moves.move(second, 0, 1)[0] is True
 
+    # 事件 id 全局单调：按游标拉取不会漏事件也不会乱序
     all_events = repository.list_events()
     ids = [event.id for event in all_events]
     assert ids == sorted(ids)
@@ -122,8 +123,13 @@ def test_event_stream_is_shared_and_ordered(tmp_path: Path) -> None:
         second,
     ]
 
-    # 任一玩家按游标拉取都能看到双方事件，顺序与 id 一致
-    tail = repository.list_events(since=move_events[0].id)
+    # 可见性按玩家过滤：各自只能看到自己的私有移动，审计视图仍保留全量
+    own_first = repository.list_events(player_id="player_default")
+    assert [event.payload["player_id"] for event in own_first] == ["player_default"]
+    own_second = repository.list_events(player_id=second)
+    assert [event.payload["player_id"] for event in own_second] == [second]
+
+    tail = repository.list_events(since=move_events[0].id, player_id=second)
     assert [event.id for event in tail] == [move_events[1].id]
 
     latest = repository.latest_event_id()

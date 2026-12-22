@@ -219,6 +219,10 @@ def list_events(
     tail: bool = Query(
         default=False, description="返回最近 limit 条（事件流首屏，仍按 id 升序）"
     ),
+    player_id: str | None = Query(
+        default=None,
+        description="按玩家过滤：只返回公共事件 + 该玩家自己的私有事件",
+    ),
     service: TickService = Depends(get_tick_service),
 ) -> list[EventDTO]:
     if since < 0:
@@ -227,14 +231,14 @@ def list_events(
         latest = service.repository.latest_event_id()
         events = (
             service.repository.list_events(
-                since=since, limit=limit, before=latest + 1
+                since=since, limit=limit, before=latest + 1, player_id=player_id
             )
             if latest
             else []
         )
     else:
         events = service.repository.list_events(
-            since=since, limit=limit, before=before
+            since=since, limit=limit, before=before, player_id=player_id
         )
     return [EventDTO.from_model(event) for event in events]
 

@@ -178,10 +178,19 @@ class EventDTO(BaseModel):
     type: str
     payload: dict
     created_at: str
+    scope: str = "public"
+    owner_player_id: str | None = None
 
     @classmethod
     def from_model(cls, event) -> "EventDTO":
-        return cls(id=event.id, type=event.type, payload=event.payload, created_at=event.created_at)
+        return cls(
+            id=event.id,
+            type=event.type,
+            payload=event.payload,
+            created_at=event.created_at,
+            scope=event.scope,
+            owner_player_id=event.owner_player_id,
+        )
 
 
 class EventReplayDTO(BaseModel):
