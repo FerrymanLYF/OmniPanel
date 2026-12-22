@@ -56,8 +56,13 @@ def blocked_cells_grid() -> list[list[int]]:
 class MoveService:
     """移动领域服务：校验方向与目标，落库更新玩家坐标。纯规则，不调用 LLM。"""
 
-    def __init__(self, repository) -> None:
+    def __init__(self, repository, events=None) -> None:
         self.repository = repository
+        if events is None:
+            from app.modules.xiuxian.services.event_service import EventService
+
+            events = EventService(repository)
+        self.events = events
 
     def move(self, player_id: str, dx: int, dy: int):
         """执行移动，返回 (是否成功, 玩家, 原因)。非法方向抛 MoveRuleError。"""
@@ -68,7 +73,17 @@ class MoveService:
         can, target_x, target_y, reason = can_move(player.x, player.y, dx, dy)
         if not can:
             return False, player, reason
+        origin = (player.x, player.y)
         player.x, player.y = target_x, target_y
         self.repository.save_player(player)
+        self.events.emit(
+            "player_move",
+            {
+                "player_id": player_id,
+                "from": list(origin),
+                "to": [player.x, player.y],
+            },
+            player_id=player_id,
+        )
         return True, player, ""
 

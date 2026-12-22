@@ -23,6 +23,7 @@ from app.modules.xiuxian.models.xiuxian import (
     Relation,
     WorldEvent,
 )
+from app.modules.xiuxian.services.event_registry import ensure_registered
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -115,6 +116,7 @@ class XiuxianRepository(Protocol):
         since: int = 0,
         limit: int | None = None,
         before: int | None = None,
+        until: int | None = None,
     ) -> list[WorldEvent]: ...
     def prune_events(
         self,
@@ -398,6 +400,7 @@ class SqliteXiuxianRepository:
 
     # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
+        ensure_registered(event.type)
         created_at = event.created_at or _now()
         payload = dict(event.payload)
         # 所有事件都带 tick_seq，便于按节拍回放与审计
@@ -430,10 +433,14 @@ class SqliteXiuxianRepository:
         since: int = 0,
         limit: int | None = None,
         before: int | None = None,
+        until: int | None = None,
     ) -> list[WorldEvent]:
         """按 id 游标读取事件：since 之后的增量，或 before 之前的最近 limit 条（用于加载更多）。"""
         sql = "SELECT * FROM world_events WHERE id > ?"
         params: list[object] = [since]
+        if until is not None:
+            sql += " AND id <= ?"
+            params.append(until)
         if before is not None:
             sql += " AND id < ?"
             params.append(before)

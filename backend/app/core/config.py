@@ -22,6 +22,8 @@ class Settings(BaseModel):
     llm_api_key_env: str = "OPENAI_API_KEY"
     tick_interval_seconds: int = 30
     tick_enabled: bool = True
+    event_retention_days: int = 7
+    event_retention_max: int = 5000
 
     @property
     def definitions_path(self) -> Path:
@@ -65,4 +67,6 @@ def load_settings(config_path: Path | None = None) -> Settings:
         llm_api_key_env=str(llm_section.get("api_key_env", "OPENAI_API_KEY")),
         tick_interval_seconds=int(xiuxian_section.get("tick_interval_seconds", 30)),
         tick_enabled=bool(xiuxian_section.get("tick_enabled", True)),
+        event_retention_days=int(xiuxian_section.get("event_retention_days", 7)),
+        event_retention_max=int(xiuxian_section.get("event_retention_max", 5000)),
     )

@@ -22,6 +22,9 @@ xiuxian:
   # 世界节拍：NPC 按 current_goal 活动的间隔（秒）；测试或演示可置 tick_enabled: false 后单次触发
   tick_interval_seconds: 30
   tick_enabled: true
+  # 事件保留策略：超过天数或超过总量上限的历史事件会被清理（每 100 tick 与启动时各执行一次）
+  event_retention_days: 7
+  event_retention_max: 5000
 
 logging:
   level: INFO

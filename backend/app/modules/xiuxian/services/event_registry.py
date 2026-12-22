@@ -1,0 +1,109 @@
+"""世界事件注册表：所有可写入的事件类型必须先在登记表登记。
+
+约束（docs/项目整体排期表.md M3-02）：
+- 未登记的事件类型一律拒绝写入，避免脏数据污染事件流与回放；
+- 每条登记声明版本、说明与可见范围（public 世界共享 / private 玩家私有），供 M5 可见性过滤复用；
+- 每项版本号在语义变更时递增，事件 payload 变更必须同步升版本。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+# type -> {version, description, scope}
+EVENT_REGISTRY: dict[str, dict[str, Any]] = {
+    "npc_move": {
+        "version": 1,
+        "description": "NPC 按 current_goal 移动一步",
+        "scope": "public",
+    },
+    "npc_idle": {
+        "version": 1,
+        "description": "NPC 本轮未能移动，原地停留",
+        "scope": "public",
+    },
+    "player_move": {
+        "version": 1,
+        "description": "玩家网格移动成功",
+        "scope": "private",
+    },
+    "talk": {
+        "version": 1,
+        "description": "玩家与 NPC 完成一次对话，含关系变化",
+        "scope": "private",
+    },
+    "inventory_gain": {
+        "version": 1,
+        "description": "玩家获得物品",
+        "scope": "private",
+    },
+    "inventory_use": {
+        "version": 1,
+        "description": "玩家使用物品并结算效果",
+        "scope": "private",
+    },
+    "inventory_drop": {
+        "version": 1,
+        "description": "玩家丢弃物品",
+        "scope": "private",
+    },
+    "trade": {
+        "version": 1,
+        "description": "买卖或赠送交易完成",
+        "scope": "private",
+    },
+    "quest_accept": {
+        "version": 1,
+        "description": "玩家接取任务",
+        "scope": "private",
+    },
+    "quest_progress": {
+        "version": 1,
+        "description": "任务进度推进",
+        "scope": "private",
+    },
+    "quest_complete": {
+        "version": 1,
+        "description": "任务完成并发放奖励",
+        "scope": "private",
+    },
+    "quest_fail": {
+        "version": 1,
+        "description": "任务失败",
+        "scope": "private",
+    },
+    "events_pruned": {
+        "version": 1,
+        "description": "事件表按保留策略清理",
+        "scope": "public",
+    },
+}
+
+
+class UnknownEventTypeError(ValueError):
+    """未登记的事件类型。"""
+
+
+def ensure_registered(event_type: str) -> None:
+    if event_type not in EVENT_REGISTRY:
+        raise UnknownEventTypeError(
+            f"未登记的事件类型：{event_type}（请先在 event_registry 登记）"
+        )
+
+
+def is_public(event_type: str) -> bool:
+    entry = EVENT_REGISTRY.get(event_type)
+    return bool(entry and entry["scope"] == "public")
+
+
+def registry_snapshot() -> list[dict[str, Any]]:
+    """返回事件注册表快照，供文档与验收核对。"""
+    return [
+        {
+            "type": event_type,
+            "version": entry["version"],
+            "description": entry["description"],
+            "scope": entry["scope"],
+        }
+        for event_type, entry in sorted(EVENT_REGISTRY.items())
+    ]

@@ -17,6 +17,11 @@ from app.modules.xiuxian.services.llm_narrator import (
     Narrator,
     sanitize,
 )
+from app.modules.xiuxian.services.memory_service import (
+    build_memory_lines,
+    merge_memory_summary,
+    summarize_turn,
+)
 from app.modules.xiuxian.services.relation_service import (
     RelationService,
     compute_relation_delta,
@@ -28,10 +33,17 @@ RECENT_DIALOGUE_LIMIT = 5
 class TalkService:
     """对话领域服务：编排叙事与规则，所有持久化经仓储完成。"""
 
-    def __init__(self, repository: XiuxianRepository, narrator: Narrator) -> None:
+    def __init__(
+        self, repository: XiuxianRepository, narrator: Narrator, events=None
+    ) -> None:
         self.repository = repository
         self.narrator = narrator
         self.relation_service = RelationService(repository)
+        if events is None:
+            from app.modules.xiuxian.services.event_service import EventService
+
+            events = EventService(repository)
+        self.events = events
 
     def talk(self, player_id: str, npc_id: str, message: str) -> TalkResultDTO | None:
         """执行一次对话；玩家或 NPC 不存在时返回 None，由控制器转 404。"""
@@ -43,12 +55,9 @@ class TalkService:
             return None
 
         relation = self.repository.get_relation(player_id, npc_id)
-        recent = self.repository.list_dialogues(
-            player_id, npc_id, limit=RECENT_DIALOGUE_LIMIT
+        recent_lines = build_memory_lines(
+            self.repository, player_id, npc_id, npc.name
         )
-        recent_lines = [
-            f"玩家：{item.player_msg}\n{npc.name}：{item.npc_reply}" for item in recent
-        ]
 
         delta = compute_relation_delta(message)
         reply = self._generate_reply(npc, message, relation.value, recent_lines)
@@ -63,13 +72,27 @@ class TalkService:
         )
         self.relation_service.apply_delta(player_id, npc_id, delta)
 
-        npc.last_dialogue = {"player": message, "npc": reply}
+        summary = summarize_turn(message, reply)
+        npc.last_dialogue = merge_memory_summary(
+            npc.last_dialogue, player_id, summary
+        )
         self.repository.save_npc(npc)
+
+        self.events.emit(
+            "talk",
+            {
+                "player_id": player_id,
+                "npc_id": npc_id,
+                "relation_delta": delta,
+            },
+            player_id=player_id,
+        )
 
         return TalkResultDTO(
             reply=reply,
             state_changed=delta != 0,
             relation_delta=delta,
+            memory_summary=summary,
         )
 
     def list_dialogues(

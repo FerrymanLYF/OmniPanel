@@ -54,9 +54,10 @@ class NpcBriefDTO(BaseModel):
     y: int
     current_goal: str
     relation: RelationBriefDTO
+    memory_summary: str = ""
 
     @classmethod
-    def from_model(cls, npc: Npc, relation) -> "NpcBriefDTO":
+    def from_model(cls, npc: Npc, relation, player_id: str = "") -> "NpcBriefDTO":
         return cls(
             id=npc.id,
             name=npc.name,
@@ -65,6 +66,7 @@ class NpcBriefDTO(BaseModel):
             y=npc.y,
             current_goal=npc.current_goal,
             relation=RelationBriefDTO.from_model("", npc.id, relation),
+            memory_summary=(npc.last_dialogue or {}).get(player_id, ""),
         )
 
 
@@ -112,6 +114,7 @@ class TalkResultDTO(BaseModel):
     reply: str
     state_changed: bool
     relation_delta: int
+    memory_summary: str = ""
 
 
 class DialogueDTO(BaseModel):
@@ -143,6 +146,15 @@ class EventDTO(BaseModel):
     @classmethod
     def from_model(cls, event) -> "EventDTO":
         return cls(id=event.id, type=event.type, payload=event.payload, created_at=event.created_at)
+
+
+class EventReplayDTO(BaseModel):
+    """事件区间回放结果：用于审计世界按节拍演进的过程。"""
+
+    from_id: int
+    to_id: int
+    count: int
+    events: list[EventDTO]
 
 
 class RelationViewDTO(BaseModel):

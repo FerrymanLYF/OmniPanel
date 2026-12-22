@@ -73,7 +73,12 @@ def get_talk_service() -> TalkService:
 
 @lru_cache(maxsize=1)
 def get_tick_service() -> TickService:
-    return TickService(get_xiuxian_repository())
+    settings = get_settings()
+    return TickService(
+        get_xiuxian_repository(),
+        retention_days=settings.event_retention_days,
+        retention_max=settings.event_retention_max,
+    )
 
 
 @lru_cache(maxsize=1)

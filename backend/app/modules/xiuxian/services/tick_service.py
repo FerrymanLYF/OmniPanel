@@ -25,6 +25,7 @@ GOAL_DIRECTION_RULES: tuple[tuple[tuple[str, ...], tuple[int, int]], ...] = (
 )
 
 DEFAULT_DIRECTION = (0, 1)
+PRUNE_EVERY_TICKS = 100
 
 
 def direction_for_goal(goal: str) -> tuple[int, int]:
@@ -39,9 +40,16 @@ def direction_for_goal(goal: str) -> tuple[int, int]:
 class TickService:
     """世界节拍领域服务：驱动 NPC 活动并把变化写入事件表。"""
 
-    def __init__(self, repository: XiuxianRepository) -> None:
+    def __init__(
+        self,
+        repository: XiuxianRepository,
+        retention_days: int = 7,
+        retention_max: int = 5000,
+    ) -> None:
         self.repository = repository
         self.scheduler_state = SchedulerState(repository)
+        self.retention_days = retention_days
+        self.retention_max = retention_max
 
     def run_tick(self) -> list[WorldEvent]:
         """执行一次世界节拍；返回成功产生的事件（单 NPC 失败的跳过并记录日志）。"""
@@ -58,14 +66,33 @@ class TickService:
                     error,
                     exc_info=True,
                 )
+        if tick_seq % PRUNE_EVERY_TICKS == 0:
+            self.prune_events()
         self.scheduler_state.mark_tick_done()
         logger.info(
-            "stage=tick tick_seq=%s npc_count=%s event_count=%s",
+            "stage=tick tick_seq=%s event_count=%s",
             tick_seq,
-            len(self.repository.list_npcs()),
             len(events),
         )
         return events
+
+    def prune_events(self) -> int:
+        """按保留策略清理历史事件；有删除时写一条审计事件。"""
+        removed = self.repository.prune_events(
+            keep_days=self.retention_days, keep_max=self.retention_max
+        )
+        if removed:
+            self.repository.add_event(
+                WorldEvent(
+                    type="events_pruned",
+                    payload={
+                        "removed": removed,
+                        "keep_days": self.retention_days,
+                        "keep_max": self.retention_max,
+                    },
+                )
+            )
+        return removed
 
     def _tick_one(self, npc, tick_seq: int) -> WorldEvent:
         dx, dy = direction_for_goal(npc.current_goal)

@@ -86,7 +86,9 @@ def test_talk_persists_dialogue_and_relation(repository: SqliteXiuxianRepository
         assert dialogues[0].player_msg == "谢谢你的帮助，这是一份礼物"
 
         npc = repository.get_npc("npc_qinghe")
-        assert npc is not None and npc.last_dialogue["player"] == "谢谢你的帮助，这是一份礼物"
+        assert npc is not None
+        # M3-03 起 last_dialogue 以 player_id 为键存本轮摘要
+        assert "谢谢你的帮助，这是一份礼物" in npc.last_dialogue["player_default"]
     finally:
         app.dependency_overrides.clear()
 

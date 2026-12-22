@@ -57,5 +57,5 @@ class PlayerService:
             if max(abs(npc.x - player.x), abs(npc.y - player.y)) > NEARBY_RADIUS:
                 continue
             relation = self.repository.get_relation(player.id, npc.id)
-            result.append(NpcBriefDTO.from_model(npc, relation))
+            result.append(NpcBriefDTO.from_model(npc, relation, player_id=player.id))
         return result

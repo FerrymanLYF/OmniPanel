@@ -20,6 +20,7 @@ from app.core.container import (
 from app.modules.xiuxian.dto.xiuxian_dto import (
     DialogueDTO,
     EventDTO,
+    EventReplayDTO,
     MoveRequestDTO,
     MoveResultDTO,
     NpcSummaryDTO,
@@ -125,16 +126,48 @@ def talk(
 @mvp_router.get(
     "/events",
     response_model=list[EventDTO],
-    summary="按事件 id 游标增量拉取世界事件",
+    summary="按事件 id 游标增量拉取世界事件（支持加载更早历史）",
 )
 def list_events(
     since: int = Query(default=0, description="只返回 id 大于该值的事件"),
+    limit: int = Query(default=50, ge=1, le=200, description="单次返回条数上限"),
+    before: int | None = Query(
+        default=None, ge=1, description="只返回 id 小于该值的事件（用于加载更多历史）"
+    ),
     service: TickService = Depends(get_tick_service),
 ) -> list[EventDTO]:
     if since < 0:
         raise HTTPException(status_code=400, detail="since 必须为非负整数")
-    events = service.list_events(since=since)
+    events = service.repository.list_events(
+        since=since, limit=limit, before=before
+    )
     return [EventDTO.from_model(event) for event in events]
+
+
+@mvp_router.get(
+    "/events/replay",
+    response_model=EventReplayDTO,
+    summary="按事件 id 区间回放（审计世界按节拍演进）",
+)
+def replay_events(
+    from_id: int = Query(default=0, ge=0, alias="from", description="起始 id（不含）"),
+    to_id: int = Query(default=0, ge=0, alias="to", description="结束 id（含），0 表示不设上限"),
+    limit: int = Query(default=200, ge=1, le=1000, description="单次回放上限"),
+    service: TickService = Depends(get_tick_service),
+) -> EventReplayDTO:
+    if to_id and to_id < from_id:
+        raise HTTPException(status_code=400, detail="to 必须不小于 from")
+    events = service.repository.list_events(
+        since=from_id,
+        limit=limit,
+        until=to_id or None,
+    )
+    return EventReplayDTO(
+        from_id=from_id,
+        to_id=to_id or (events[-1].id if events else from_id),
+        count=len(events),
+        events=[EventDTO.from_model(event) for event in events],
+    )
 
 
 @mvp_router.get(

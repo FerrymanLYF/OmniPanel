@@ -39,9 +39,13 @@ async def _tick_loop(interval_seconds: int) -> None:
 async def _startup_compensation() -> None:
     """启动补偿：停机期间世界停摆，重启时最多补跑一次节拍，避免重复补偿。"""
     try:
-        state = SchedulerState(get_tick_service().repository)
+        service = get_tick_service()
+        state = SchedulerState(service.repository)
+        removed = await asyncio.to_thread(service.prune_events)
+        if removed:
+            logger.info("stage=tick startup_prune removed=%s", removed)
         if state.claim_startup_compensation():
-            await asyncio.to_thread(get_tick_service().run_tick)
+            await asyncio.to_thread(service.run_tick)
             logger.info("stage=tick startup_compensation=done")
     except Exception as error:  # noqa: BLE001 - 补偿失败不影响服务启动
         logger.warning("stage=tick startup_compensation_error=%s", error)
