@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -18,8 +19,11 @@ from app.core.container import get_tick_service
 from app.modules.panel.controllers.panel_controller import router as panel_router
 from app.modules.xiuxian.controllers.xiuxian_controller import router as xiuxian_router
 from app.modules.xiuxian.controllers.xiuxian_controller import mvp_router as xiuxian_mvp_router
+from app.modules.xiuxian.services.scheduler_state import SchedulerState
 
 settings = load_settings()
+
+logger = logging.getLogger("app.xiuxian.scheduler")
 
 
 async def _tick_loop(interval_seconds: int) -> None:
@@ -28,13 +32,25 @@ async def _tick_loop(interval_seconds: int) -> None:
         await asyncio.sleep(interval_seconds)
         try:
             await asyncio.to_thread(get_tick_service().run_tick)
-        except Exception:  # noqa: BLE001 - 调度循环不得因单次失败中断
-            continue
+        except Exception as error:  # noqa: BLE001 - 调度循环不得因单次失败中断
+            logger.warning("stage=tick loop_error=%s", error)
+
+
+async def _startup_compensation() -> None:
+    """启动补偿：停机期间世界停摆，重启时最多补跑一次节拍，避免重复补偿。"""
+    try:
+        state = SchedulerState(get_tick_service().repository)
+        if state.claim_startup_compensation():
+            await asyncio.to_thread(get_tick_service().run_tick)
+            logger.info("stage=tick startup_compensation=done")
+    except Exception as error:  # noqa: BLE001 - 补偿失败不影响服务启动
+        logger.warning("stage=tick startup_compensation_error=%s", error)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     task: asyncio.Task | None = None
+    await _startup_compensation()
     if settings.tick_enabled and settings.tick_interval_seconds > 0:
         task = asyncio.create_task(_tick_loop(settings.tick_interval_seconds))
     try:

@@ -84,9 +84,13 @@ def test_repository_roundtrip_for_player_relation_dialogue_event(tmp_path: Path)
     assert len(dialogues) == 1
     assert dialogues[0].player_msg == "谢谢"
 
-    event = repository.add_event(WorldEvent(type="tick", payload={"npc": "npc_qinghe"}))
+    event = repository.add_event(
+        WorldEvent(type="npc_move", payload={"npc": "npc_qinghe"})
+    )
     assert event.id is not None
-    assert repository.list_events()[0].payload == {"npc": "npc_qinghe"}
+    stored = repository.list_events()[0]
+    assert stored.payload["npc"] == "npc_qinghe"
+    assert stored.payload["tick_seq"] == 0
 
 
 def test_narrator_prompt_sanitize_and_stub_boundary() -> None:

@@ -1,12 +1,20 @@
-"""修仙领域仓储：SQLite 作为世界状态唯一权威源。"""
+"""修仙领域仓储：SQLite 作为世界状态唯一权威源。
+
+演进约定：
+- 新表统一追加到 SCHEMA（CREATE TABLE IF NOT EXISTS 幂等建表）；
+- 已有表新增列走 MIGRATIONS，用 PRAGMA table_info 判存在后 ALTER TABLE，启动时幂等执行；
+- 写多表必须使用 transaction()（BEGIN IMMEDIATE），异常自动回滚；
+- 单条写操作走 _cursor()，处于事务上下文时自动并入外层事务，不单独提交。
+"""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Protocol
+from typing import Iterator, Protocol
 
 from app.modules.xiuxian.models.xiuxian import (
     Dialogue,
@@ -62,7 +70,20 @@ CREATE TABLE IF NOT EXISTS world_events (
     payload TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS world_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
+
+# 已有表新增列：(表, 列, 列定义)。仅在列不存在时 ALTER TABLE，可重复执行。
+MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("players", "hp", "INTEGER NOT NULL DEFAULT 100"),
+    ("players", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
+    ("players", "spirit_stones", "INTEGER NOT NULL DEFAULT 100"),
+)
+
+DEFAULT_TICK_SEQ = "0"
 
 
 def _now() -> str:
@@ -73,6 +94,10 @@ class XiuxianRepository(Protocol):
     """修仙领域仓储协议：后续替换 PostgreSQL 时只需实现该协议。"""
 
     def ensure_schema(self) -> None: ...
+    def transaction(self): ...
+    def get_state(self, key: str) -> str | None: ...
+    def set_state(self, key: str, value: str) -> None: ...
+    def next_tick_seq(self) -> int: ...
     def get_player(self, player_id: str) -> Player | None: ...
     def save_player(self, player: Player) -> None: ...
     def get_npc(self, npc_id: str) -> Npc | None: ...
@@ -85,40 +110,134 @@ class XiuxianRepository(Protocol):
         self, player_id: str, npc_id: str, limit: int = 5
     ) -> list[Dialogue]: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
-    def list_events(self, since: int = 0) -> list[WorldEvent]: ...
+    def list_events(
+        self,
+        since: int = 0,
+        limit: int | None = None,
+        before: int | None = None,
+    ) -> list[WorldEvent]: ...
+    def prune_events(
+        self,
+        keep_days: int = 7,
+        keep_max: int = 5000,
+        now: datetime | None = None,
+    ) -> int: ...
 
 
 class SqliteXiuxianRepository:
-    """基于标准库 sqlite3 的单文件实现，MVP 阶段每次操作使用短连接。"""
+    """基于标准库 sqlite3 的单文件实现；写入使用显式事务，读操作使用短连接。"""
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._tx: sqlite3.Connection | None = None
         self.ensure_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.db_path)
+        # isolation_level=None：交给显式 BEGIN/COMMIT 控制，避免隐式事务与 BEGIN IMMEDIATE 冲突
+        connection = sqlite3.connect(self.db_path, isolation_level=None)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
-    def ensure_schema(self) -> None:
-        with self._connect() as connection:
-            connection.executescript(SCHEMA)
+    @contextlib.contextmanager
+    def _cursor(self) -> Iterator[sqlite3.Connection]:
+        """获取连接：处于 transaction() 内时复用事务连接，否则短连接并自动提交/回滚。"""
+        if self._tx is not None:
+            yield self._tx
+            return
+        connection = self._connect()
+        try:
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
+    @contextlib.contextmanager
+    def transaction(self) -> Iterator[None]:
+        """跨多表写入的显式事务（BEGIN IMMEDIATE），异常整体回滚。"""
+        if self._tx is not None:
+            # 已在外层事务中，直接并入，避免嵌套事务
+            yield
+            return
+        connection = self._connect()
+        connection.execute("BEGIN IMMEDIATE")
+        self._tx = connection
+        try:
+            yield
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            self._tx = None
+            connection.close()
+
+    def ensure_schema(self) -> None:
+        with self._cursor() as connection:
+            connection.executescript(SCHEMA)
+            for table, column, ddl in MIGRATIONS:
+                columns = {
+                    row["name"]
+                    for row in connection.execute(f"PRAGMA table_info({table})")
+                }
+                if column not in columns:
+                    connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"
+                    )
+
+    # ------------------------------------------------------------------ 世界状态
+    def get_state(self, key: str) -> str | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT value FROM world_state WHERE key = ?", (key,)
+            ).fetchone()
+        return row["value"] if row else None
+
+    def set_state(self, key: str, value: str) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO world_state (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, str(value)),
+            )
+
+    def next_tick_seq(self) -> int:
+        """原子自增节拍序号并返回新值，保证并发 tick 不重号。"""
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO world_state (key, value) VALUES ('tick_seq', '1')
+                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
+                """,
+            )
+            row = connection.execute(
+                "SELECT value FROM world_state WHERE key = 'tick_seq'"
+            ).fetchone()
+        return int(row["value"])
+
+    # ------------------------------------------------------------------ 玩家
     def get_player(self, player_id: str) -> Player | None:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             row = connection.execute(
                 "SELECT * FROM players WHERE id = ?", (player_id,)
             ).fetchone()
         return self._row_to_player(row) if row else None
 
     def save_player(self, player: Player) -> None:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             connection.execute(
                 """
-                INSERT INTO players (id, name, x, y, realm, stats, conditions, task_progress)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO players (
+                    id, name, x, y, realm, stats, conditions, task_progress,
+                    hp, max_hp, spirit_stones
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     x = excluded.x,
@@ -126,7 +245,10 @@ class SqliteXiuxianRepository:
                     realm = excluded.realm,
                     stats = excluded.stats,
                     conditions = excluded.conditions,
-                    task_progress = excluded.task_progress
+                    task_progress = excluded.task_progress,
+                    hp = excluded.hp,
+                    max_hp = excluded.max_hp,
+                    spirit_stones = excluded.spirit_stones
                 """,
                 (
                     player.id,
@@ -137,23 +259,27 @@ class SqliteXiuxianRepository:
                     json.dumps(player.stats, ensure_ascii=False),
                     json.dumps(player.conditions, ensure_ascii=False),
                     player.task_progress,
+                    player.hp,
+                    player.max_hp,
+                    player.spirit_stones,
                 ),
             )
 
+    # ------------------------------------------------------------------ NPC
     def get_npc(self, npc_id: str) -> Npc | None:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             row = connection.execute(
                 "SELECT * FROM npcs WHERE id = ?", (npc_id,)
             ).fetchone()
         return self._row_to_npc(row) if row else None
 
     def list_npcs(self) -> list[Npc]:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             rows = connection.execute("SELECT * FROM npcs ORDER BY id").fetchall()
         return [self._row_to_npc(row) for row in rows]
 
     def save_npc(self, npc: Npc) -> None:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             connection.execute(
                 """
                 INSERT INTO npcs (
@@ -190,8 +316,9 @@ class SqliteXiuxianRepository:
                 ),
             )
 
+    # ------------------------------------------------------------------ 关系
     def get_relation(self, player_id: str, npc_id: str) -> Relation:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             row = connection.execute(
                 "SELECT * FROM relations WHERE player_id = ? AND npc_id = ?",
                 (player_id, npc_id),
@@ -206,7 +333,7 @@ class SqliteXiuxianRepository:
         )
 
     def save_relation(self, relation: Relation) -> None:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             connection.execute(
                 """
                 INSERT INTO relations (player_id, npc_id, value, tags)
@@ -223,9 +350,10 @@ class SqliteXiuxianRepository:
                 ),
             )
 
+    # ------------------------------------------------------------------ 对话
     def add_dialogue(self, dialogue: Dialogue) -> Dialogue:
         created_at = dialogue.created_at or _now()
-        with self._connect() as connection:
+        with self._cursor() as connection:
             cursor = connection.execute(
                 """
                 INSERT INTO dialogues (player_id, npc_id, player_msg, npc_reply, created_at)
@@ -247,7 +375,7 @@ class SqliteXiuxianRepository:
     def list_dialogues(
         self, player_id: str, npc_id: str, limit: int = 5
     ) -> list[Dialogue]:
-        with self._connect() as connection:
+        with self._cursor() as connection:
             rows = connection.execute(
                 """
                 SELECT * FROM dialogues
@@ -268,26 +396,58 @@ class SqliteXiuxianRepository:
             for row in reversed(rows)
         ]
 
+    # ------------------------------------------------------------------ 事件
     def add_event(self, event: WorldEvent) -> WorldEvent:
         created_at = event.created_at or _now()
-        with self._connect() as connection:
+        payload = dict(event.payload)
+        # 所有事件都带 tick_seq，便于按节拍回放与审计
+        payload.setdefault("tick_seq", self._current_tick_seq())
+        with self._cursor() as connection:
             cursor = connection.execute(
                 "INSERT INTO world_events (type, payload, created_at) VALUES (?, ?, ?)",
                 (
                     event.type,
-                    json.dumps(event.payload, ensure_ascii=False),
+                    json.dumps(payload, ensure_ascii=False),
                     created_at,
                 ),
             )
             event_id = cursor.lastrowid
-        return event.model_copy(update={"id": event_id, "created_at": created_at})
+        return event.model_copy(
+            update={"id": event_id, "payload": payload, "created_at": created_at}
+        )
 
-    def list_events(self, since: int = 0) -> list[WorldEvent]:
-        with self._connect() as connection:
-            rows = connection.execute(
-                "SELECT * FROM world_events WHERE id > ? ORDER BY id", (since,)
-            ).fetchall()
-        return [
+    def _current_tick_seq(self) -> int:
+        raw = self.get_state("tick_seq")
+        if raw is None:
+            return 0
+        try:
+            return int(raw)
+        except ValueError:
+            return 0
+
+    def list_events(
+        self,
+        since: int = 0,
+        limit: int | None = None,
+        before: int | None = None,
+    ) -> list[WorldEvent]:
+        """按 id 游标读取事件：since 之后的增量，或 before 之前的最近 limit 条（用于加载更多）。"""
+        sql = "SELECT * FROM world_events WHERE id > ?"
+        params: list[object] = [since]
+        if before is not None:
+            sql += " AND id < ?"
+            params.append(before)
+        if before is not None and limit is not None:
+            sql += " ORDER BY id DESC LIMIT ?"
+            params.append(limit)
+        else:
+            sql += " ORDER BY id"
+            if limit is not None:
+                sql += " LIMIT ?"
+                params.append(limit)
+        with self._cursor() as connection:
+            rows = connection.execute(sql, params).fetchall()
+        events = [
             WorldEvent(
                 id=row["id"],
                 type=row["type"],
@@ -296,7 +456,40 @@ class SqliteXiuxianRepository:
             )
             for row in rows
         ]
+        if before is not None and limit is not None:
+            events.reverse()
+        return events
 
+    def prune_events(
+        self,
+        keep_days: int = 7,
+        keep_max: int = 5000,
+        now: datetime | None = None,
+    ) -> int:
+        """清理过期事件：超过保留天数的删除，并只保留最近 keep_max 条。返回删除条数。"""
+        removed = 0
+        with self._cursor() as connection:
+            if keep_days > 0:
+                cutoff = (
+                    (now or datetime.now()) - timedelta(days=keep_days)
+                ).isoformat(timespec="seconds")
+                cursor = connection.execute(
+                    "DELETE FROM world_events WHERE created_at < ?", (cutoff,)
+                )
+                removed += cursor.rowcount or 0
+            if keep_max > 0:
+                cursor = connection.execute(
+                    """
+                    DELETE FROM world_events WHERE id NOT IN (
+                        SELECT id FROM world_events ORDER BY id DESC LIMIT ?
+                    )
+                    """,
+                    (keep_max,),
+                )
+                removed += cursor.rowcount or 0
+        return removed
+
+    # ------------------------------------------------------------------ 行映射
     @staticmethod
     def _row_to_player(row: sqlite3.Row) -> Player:
         return Player(
@@ -308,6 +501,9 @@ class SqliteXiuxianRepository:
             stats=json.loads(row["stats"]),
             conditions=json.loads(row["conditions"]),
             task_progress=row["task_progress"],
+            hp=row["hp"],
+            max_hp=row["max_hp"],
+            spirit_stones=row["spirit_stones"],
         )
 
     @staticmethod

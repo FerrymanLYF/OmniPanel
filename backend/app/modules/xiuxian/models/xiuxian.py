@@ -18,6 +18,9 @@ class Player(BaseModel):
     )
     conditions: list[dict[str, str]] = Field(default_factory=list)
     task_progress: int = 0
+    hp: int = 100
+    max_hp: int = 100
+    spirit_stones: int = 100
 
 
 class Npc(BaseModel):

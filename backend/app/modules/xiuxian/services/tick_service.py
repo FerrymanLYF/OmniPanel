@@ -2,15 +2,21 @@
 
 设计要点：
 - 单次 tick 为纯确定性规则，可在测试中直接调用，不等待真实 30 秒；
+- 每次 tick 先从 world_state 取单调递增 tick_seq，写入全部事件 payload；
 - NPC 优先按目标方向移动一步，受阻则尝试反向，均不可行则原地停留；
-- 每个 NPC 每次 tick 产出一条事件（npc_move / npc_idle），便于前端增量轮询。
+- 单个 NPC 的异常被隔离，不影响其他 NPC 与接口可用性，并记 stage=tick 结构化日志。
 """
 
 from __future__ import annotations
 
+import logging
+
 from app.modules.xiuxian.models.xiuxian import WorldEvent
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.move_service import can_move
+from app.modules.xiuxian.services.scheduler_state import SchedulerState
+
+logger = logging.getLogger("app.xiuxian.tick")
 
 GOAL_DIRECTION_RULES: tuple[tuple[tuple[str, ...], tuple[int, int]], ...] = (
     (("巡逻",), (0, 1)),
@@ -35,33 +41,51 @@ class TickService:
 
     def __init__(self, repository: XiuxianRepository) -> None:
         self.repository = repository
+        self.scheduler_state = SchedulerState(repository)
 
     def run_tick(self) -> list[WorldEvent]:
-        """执行一次世界节拍，返回本次产生的事件列表。"""
+        """执行一次世界节拍；返回成功产生的事件（单 NPC 失败的跳过并记录日志）。"""
+        tick_seq = self.scheduler_state.next_tick()
         events: list[WorldEvent] = []
         for npc in self.repository.list_npcs():
-            dx, dy = direction_for_goal(npc.current_goal)
-            moved = self._try_step(npc, dx, dy) or self._try_step(npc, -dx, -dy)
-
-            if moved:
-                self.repository.save_npc(npc)
-
-            events.append(
-                self.repository.add_event(
-                    WorldEvent(
-                        type="npc_move" if moved else "npc_idle",
-                        payload={
-                            "npc_id": npc.id,
-                            "name": npc.name,
-                            "x": npc.x,
-                            "y": npc.y,
-                            "current_goal": npc.current_goal,
-                            "moved": moved,
-                        },
-                    )
+            try:
+                events.append(self._tick_one(npc, tick_seq))
+            except Exception as error:  # noqa: BLE001 - 单 NPC 故障不得中断整轮节拍
+                logger.warning(
+                    "stage=tick tick_seq=%s npc_id=%s error=%s",
+                    tick_seq,
+                    npc.id,
+                    error,
+                    exc_info=True,
                 )
-            )
+        self.scheduler_state.mark_tick_done()
+        logger.info(
+            "stage=tick tick_seq=%s npc_count=%s event_count=%s",
+            tick_seq,
+            len(self.repository.list_npcs()),
+            len(events),
+        )
         return events
+
+    def _tick_one(self, npc, tick_seq: int) -> WorldEvent:
+        dx, dy = direction_for_goal(npc.current_goal)
+        moved = self._try_step(npc, dx, dy) or self._try_step(npc, -dx, -dy)
+        if moved:
+            self.repository.save_npc(npc)
+        return self.repository.add_event(
+            WorldEvent(
+                type="npc_move" if moved else "npc_idle",
+                payload={
+                    "npc_id": npc.id,
+                    "name": npc.name,
+                    "x": npc.x,
+                    "y": npc.y,
+                    "current_goal": npc.current_goal,
+                    "moved": moved,
+                    "tick_seq": tick_seq,
+                },
+            )
+        )
 
     @staticmethod
     def _try_step(npc, dx: int, dy: int) -> bool:
