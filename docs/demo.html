@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>真实修仙 OL · 场景原型</title>
+<style>
+  :root {
+    --bg: #0b0e13;
+    --bg2: #10151d;
+    --ink: #d9e0e8;
+    --muted: #8491a3;
+    --dim: #566273;
+    --line: rgba(255,255,255,0.08);
+    --line-strong: rgba(255,255,255,0.15);
+    --gold: #c9a86a;
+    --gold-soft: rgba(201,168,106,0.14);
+    --jade: #6fb89a;
+    --cinnabar: #c86b5a;
+    --spirit: #6b9fd4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(circle at 20% 0%, rgba(201,168,106,0.06), transparent 42%),
+      radial-gradient(circle at 85% 100%, rgba(107,159,212,0.05), transparent 40%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Noto Serif SC", "Songti SC", "STSong", "PingFang SC", serif;
+    line-height: 1.75;
+    overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    height: 100vh;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+
+  /* ============ 左侧主场景 ============ */
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255,255,255,0.015), transparent 20%);
+  }
+
+  .scene-head {
+    padding: 22px 32px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    background: linear-gradient(180deg, rgba(201,168,106,0.04), transparent);
+  }
+  .scene-loc {
+    font-size: 12px;
+    letter-spacing: 3px;
+    color: var(--gold);
+    margin-bottom: 6px;
+  }
+  .scene-title {
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    color: #eef2f7;
+  }
+  .scene-sub {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .scene-time {
+    text-align: right;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    padding-top: 4px;
+  }
+  .scene-time b { color: var(--gold); font-weight: 500; display: block; margin-bottom: 4px; letter-spacing: 1px; }
+
+  /* 叙事流 */
+  .story {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 32px 12px;
+    scroll-behavior: smooth;
+    position: relative;
+  }
+  .story::-webkit-scrollbar { width: 6px; }
+  .story::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
+
+  .entry {
+    margin-bottom: 18px;
+    animation: fadeUp .35s ease;
+    max-width: 760px;
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .entry.scene {
+    color: #c7d0db;
+    font-size: 15.5px;
+    padding-left: 14px;
+    border-left: 2px solid rgba(201,168,106,0.45);
+  }
+  .entry.action {
+    color: var(--gold);
+    font-size: 14px;
+    margin-top: 22px;
+  }
+  .entry.action::before { content: "◆ "; color: var(--gold); }
+  .entry.npc {
+    color: #dde5ee;
+    font-size: 15px;
+    padding-left: 14px;
+    border-left: 2px solid rgba(111,184,154,0.45);
+  }
+  .entry.npc .who { color: var(--jade); font-weight: 600; margin-right: 6px; }
+  .entry.world {
+    font-size: 13.5px;
+    color: var(--muted);
+    font-style: italic;
+    padding: 8px 12px;
+    background: rgba(255,255,255,0.025);
+    border-radius: 4px;
+    border: 1px dashed var(--line);
+  }
+  .entry.sys {
+    font-size: 13px;
+    color: var(--spirit);
+  }
+
+  /* 场景中人物提示条 */
+  .present {
+    padding: 0 32px 14px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .presence {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.035);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: .2s;
+  }
+  .presence:hover { border-color: var(--gold); color: var(--ink); }
+  .presence .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--jade); }
+  .presence.dead .dot { background: var(--cinnabar); }
+  .presence.dead { border-color: rgba(200,107,90,0.3); color: #b89b96; }
+
+  /* 输入与建议 */
+  .composer {
+    border-top: 1px solid var(--line);
+    padding: 16px 32px 22px;
+    background: rgba(0,0,0,0.25);
+  }
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .hint {
+    font-size: 12.5px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+    background: rgba(255,255,255,0.03);
+    color: #b9c4d2;
+    cursor: pointer;
+    transition: .15s;
+    font-family: inherit;
+  }
+  .hint:hover { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
+
+  .input-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .input-row input {
+    flex: 1;
+    background: rgba(255,255,255,0.045);
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14.5px;
+    padding: 11px 14px;
+    border-radius: 6px;
+    outline: none;
+    transition: .2s;
+  }
+  .input-row input:focus { border-color: var(--gold); background: rgba(201,168,106,0.06); }
+  .input-row input::placeholder { color: var(--dim); }
+  .send {
+    background: var(--gold);
+    color: #15120b;
+    border: none;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 11px 20px;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: .15s;
+  }
+  .send:hover { background: #d9b87a; }
+  .rule-note {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--dim);
+  }
+
+  /* ============ 右侧 HUD ============ */
+  .side {
+    display: flex;
+    flex-direction: column;
+    background: rgba(0,0,0,0.22);
+    min-height: 0;
+  }
+
+  .char-card {
+    padding: 20px 22px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .char-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #3b485c, #232c3a);
+    border: 1px solid var(--line-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: var(--gold);
+    font-weight: 600;
+  }
+  .char-name { font-size: 16px; font-weight: 600; color: #eef2f7; }
+  .char-realm { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .vital {
+    margin-bottom: 10px;
+  }
+  .vital-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .vital-head b { color: var(--ink); font-weight: 500; }
+  .bar {
+    height: 5px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar > i { display: block; height: 100%; border-radius: 3px; }
+  .bar.hp > i { background: linear-gradient(90deg, #b55245, #d87564); width: 16%; }
+  .bar.cult > i { background: linear-gradient(90deg, #5b85b3, #87b6e8); width: 42%; }
+
+  .side-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 12px;
+  }
+  .mini-stat {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 6px 9px;
+    color: var(--muted);
+  }
+  .mini-stat b { display: block; color: var(--ink); font-size: 13px; font-weight: 500; margin-top: 1px; }
+
+  /* 方位示意 */
+  .compass-box {
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .box-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .place-map {
+    position: relative;
+    height: 112px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background:
+      radial-gradient(circle at 50% 55%, rgba(201,168,106,0.09), transparent 60%),
+      rgba(255,255,255,0.015);
+    overflow: hidden;
+  }
+  .place-node {
+    position: absolute;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: rgba(11,14,19,0.75);
+    border: 1px solid var(--line);
+    padding: 2px 7px;
+    border-radius: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: .15s;
+  }
+  .place-node.here { color: var(--gold); border-color: rgba(201,168,106,0.5); background: rgba(201,168,106,0.12); }
+  .place-node:hover { color: var(--ink); border-color: var(--line-strong); }
+
+  /* 世界节拍 */
+  .tick-box {
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tick-btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 6px 11px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: .15s;
+    white-space: nowrap;
+  }
+  .tick-btn:hover { border-color: var(--jade); color: var(--jade); }
+  .tick-hint { font-size: 11px; color: var(--dim); }
+
+  /* 折叠的修士面板 */
+  .panel-toggle {
+    margin: 12px 22px;
+    width: calc(100% - 44px);
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: .15s;
+  }
+  .panel-toggle:hover { color: var(--gold); border-color: var(--gold); }
+
+  .panel-drawer {
+    display: none;
+    margin: 0 22px 16px;
+    padding: 12px;
+    background: rgba(0,0,0,0.35);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+  .panel-drawer.open { display: block; }
+  .panel-drawer .k { color: var(--spirit); }
+  .panel-drawer .v { color: var(--gold); }
+  .panel-drawer .warn { color: var(--cinnabar); }
+
+  .side-footer {
+    margin-top: auto;
+    padding: 12px 22px;
+    font-size: 11px;
+    color: var(--dim);
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 960px) {
+    .app { grid-template-columns: 1fr; }
+    .side { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 主场景 -->
+  <main class="main">
+    <header class="scene-head">
+      <div>
+        <div class="scene-loc">新 手 村 · 药 田 与 丹 房 交 界</div>
+        <div class="scene-title">暮色里的岔路</div>
+        <div class="scene-sub">山雾从北侧林线漫下来，丹房的焦味还没散尽。</div>
+      </div>
+      <div class="scene-time">
+        <b>暮时 · 微雾</b>
+        入村第 3 日
+      </div>
+    </header>
+
+    <section class="story" id="story">
+      <div class="entry scene">
+        你站在药田与丹房之间的土路上。风里有潮湿的药草气，也有一丝没压住的焦糊味——丹房那边的炉子像是炸过。
+      </div>
+      <div class="entry scene">
+        柳娘蹲在竹匾旁，指尖拨着几株半干的凝血草，眉头一直没松开。她清点了两遍，数量还是不对。
+      </div>
+      <div class="entry scene">
+        丹房的门半掩着。透过门缝，能看见青禾伏在碎裂的丹炉旁，一动不动，余温尚存，魂魄气息似乎还没散尽。
+      </div>
+      <div class="entry scene">
+        村口老槐树那边，石伯的巡村刀斜落在泥里。没人敢靠近，只远远围着两个妇人低声说话。
+      </div>
+      <div class="entry world">
+        世界在自行推演：柳娘仍在清点药收；青禾的躯体尚在夺舍可及期内；石伯的尸身停在村口，村民的态度正在变化。
+      </div>
+    </section>
+
+    <div class="present" id="present">
+      <button class="presence" data-target="柳娘"><span class="dot"></span>柳娘 · 药田管事 · 正在清点药收</button>
+      <button class="presence dead" data-target="青禾"><span class="dot"></span>青禾 · 丹房学徒 · 已故（魂魄未散）</button>
+      <button class="presence dead" data-target="石伯"><span class="dot"></span>石伯 · 守村武师 · 已故（村口）</button>
+    </div>
+
+    <section class="composer">
+      <div class="hints" id="hints">
+        <button class="hint">把怀里那株灵草递给柳娘</button>
+        <button class="hint">问柳娘今天为何发愁</button>
+        <button class="hint">去丹房看看青禾与炸裂的丹炉</button>
+        <button class="hint">在石伯尸身旁驻足察看</button>
+        <button class="hint">盘膝打坐，吐纳修炼</button>
+      </div>
+      <div class="input-row">
+        <input id="actionInput" type="text" placeholder="你想做什么、说什么……（例如：问柳娘还差什么药）" autocomplete="off">
+        <button class="send" id="sendBtn">行 动</button>
+      </div>
+      <div class="rule-note">规则引擎判定结果 · 大语言模型仅将状态与结果写成场景反馈，不改写世界法则。</div>
+    </section>
+  </main>
+
+  <!-- 右侧 HUD -->
+  <aside class="side">
+    <div class="char-card">
+      <div class="char-top">
+        <div class="avatar">林</div>
+        <div>
+          <div class="char-name">林越</div>
+          <div class="char-realm">炼气二层 · 无名散修</div>
+        </div>
+      </div>
+
+      <div class="vital">
+        <div class="vital-head"><span>气血</span><b>16 / 100</b></div>
+        <div class="bar hp"><i></i></div>
+      </div>
+      <div class="vital">
+        <div class="vital-head"><span>修为</span><b>炼气二层 · 19 / 250</b></div>
+        <div class="bar cult"><i></i></div>
+      </div>
+
+      <div class="side-stats">
+        <div class="mini-stat">灵石<b>90</b></div>
+        <div class="mini-stat">金手指<b>未觉醒</b></div>
+      </div>
+    </div>
+
+    <div class="compass-box">
+      <div class="box-label">方位示意</div>
+      <div class="place-map">
+        <div class="place-node" style="left:14%;top:16%;">北 · 灵雾林</div>
+        <div class="place-node here" style="left:38%;top:46%;">药田 / 丹房岔路 · 你在此</div>
+        <div class="place-node" style="left:66%;top:72%;">南 · 村口老槐树</div>
+        <div class="place-node" style="left:12%;top:72%;">西 · 晒药场</div>
+        <div class="place-node" style="left:68%;top:20%;">东 · 丹房后墙</div>
+      </div>
+    </div>
+
+    <div class="tick-box">
+      <button class="tick-btn" id="tickBtn">推演世界片刻</button>
+      <span class="tick-hint">世界节拍 · 离线也会走</span>
+    </div>
+
+    <button class="panel-toggle" id="panelToggle">展开修士面板（原始状态投影）</button>
+    <div class="panel-drawer" id="panelDrawer">
+      <div><span class="k">player.id</span>: <span class="v">linyue</span> · <span class="k">realm</span>: <span class="v">炼气二层</span></div>
+      <div><span class="k">stats</span>: <span class="v">STR 50 / AGI 50 / SPI 50 / LUK 50</span></div>
+      <div><span class="k">relations</span>: <span class="v">liuniang 52</span> · <span class="v">qinghe 68</span> · <span class="v">shibo 50</span></div>
+      <div><span class="k">npcs.qinghe.state</span>: <span class="warn">dead · 魂魄未散 · 可入夺舍池</span></div>
+      <div><span class="k">npcs.shibo.state</span>: <span class="warn">dead · 魂魄未散 · 可入夺舍池</span></div>
+      <div><span class="k">tasks</span>: <span class="dim">已折叠/移除跑腿任务板；动机改由场景事件驱动</span></div>
+      <div><span class="k">llm.boundary</span>: <span class="v">read-only narration · no state mutation</span></div>
+    </div>
+
+    <div class="side-footer">
+      当前版本：场景叙事原型 v0.2<br>
+      后端单状态源不变，只更换玩家可感知层。
+    </div>
+  </aside>
+</div>
+
+<script>
+  const story = document.getElementById('story');
+  const input = document.getElementById('actionInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const tickBtn = document.getElementById('tickBtn');
+  const panelToggle = document.getElementById('panelToggle');
+  const panelDrawer = document.getElementById('panelDrawer');
+
+  let tickCount = 0;
+  let metLiuniang = false;
+  let inspectedQinghe = false;
+  let inspectedShibo = false;
+
+  function scrollBottom() {
+    story.scrollTop = story.scrollHeight;
+  }
+
+  function addEntry(cls, html) {
+    const div = document.createElement('div');
+    div.className = 'entry ' + cls;
+    div.innerHTML = html;
+    story.appendChild(div);
+    scrollBottom();
+  }
+
+  function respond(text) {
+    const t = text.trim();
+    if (!t) return;
+
+    addEntry('action', escapeHtml(t));
+
+    // 模拟：规则判定 + LLM 只读状态叙事
+    if (/灵草|递给|给柳娘|见面礼/.test(t)) {
+      metLiuniang = true;
+      setTimeout(() => {
+        addEntry('npc', '<span class="who">柳娘</span>她先是一怔，接过灵草凑到鼻尖闻了闻，神色松动了一点：“……凝血草？还是带着露气的。你从哪儿寻来的？我这儿正缺一株，青禾那孩子出事前，也说要帮我补上。”');
+        addEntry('world', '关系变化：柳娘对你好感上升；她的“清点药收”目标出现可协助契机。');
+      }, 350);
+      return;
+    }
+
+    if (/为何发愁|问柳娘|清点|缺什么/.test(t)) {
+      metLiuniang = true;
+      setTimeout(() => {
+        addEntry('npc', '<span class="who">柳娘</span>她叹了口气，目光朝丹房偏了偏：“今日药收少了一株凝血草。本来不算大事，可青禾那炉丹炸得蹊跷……我这心里不踏实。”');
+        addEntry('world', '柳娘的担忧与丹房死亡事件产生关联；场景中可继续探查丹房。');
+      }, 350);
+      return;
+    }
+
+    if (/丹房|青禾|丹炉/.test(t)) {
+      inspectedQinghe = true;
+      setTimeout(() => {
+        addEntry('scene', '你推开丹房半掩的木门。炸裂的丹炉碎片散了一地，青禾伏在炉边，衣衫焦黑，手边还攥着半张没烧完的丹方。他的躯体尚温，一缕极淡的魂魄气息缠在眉心，未完全散尽。');
+        addEntry('world', '青禾：已故 · 死亡未过 3 个世界日 · 非玩家直接击杀，符合夺舍/魂穿条件。旧识关系仍在：柳娘、丹房同门。');
+      }, 350);
+      return;
+    }
+
+    if (/石伯|尸身|村口/.test(t)) {
+      inspectedShibo = true;
+      setTimeout(() => {
+        addEntry('scene', '村口老槐树下，石伯仰面倒在泥地里，巡村刀落在三步之外。尸身周围有拖拽痕迹，但两个围观的妇人说不清昨夜发生了什么，只说他死前一直朝村北林线张望。');
+        addEntry('world', '石伯：已故 · 魂魄未散 · 守村武师身份，旧识覆盖村口与巡村路线。');
+      }, 350);
+      return;
+    }
+
+    if (/魂穿|夺舍|附身/.test(t)) {
+      if (!inspectedQinghe && !inspectedShibo) {
+        setTimeout(() => {
+          addEntry('scene', '你还没有靠近任何一具尚存魂魄的躯体。魂穿需要先确认目标尸身与魂魄状态。');
+        }, 300);
+      } else {
+        setTimeout(() => {
+          addEntry('scene', '你尝试引动神魂靠近那缕残魂。刹那间，无数陌生记忆碎片涌来——药田、丹炉、某人的嘱托——又被一层本能的排斥推了回来。');
+          addEntry('sys', '规则判定：目标魂魄尚存，可进入夺舍流程；但旧识关系网与残魂排斥将长期存在，非免费换号。');
+        }, 400);
+      }
+      return;
+    }
+
+    if (/打坐|修炼|吐纳/.test(t)) {
+      setTimeout(() => {
+        addEntry('scene', '你盘膝坐在土路旁的青石上，引气入体。四周灵气稀薄，但勉强能推动丹田里的气旋转上几周。远处柳娘翻动竹匾的轻响偶尔传过来。');
+        addEntry('world', '修炼结算：修为 +3。世界继续推演，期间没有突发事件。');
+      }, 400);
+      return;
+    }
+
+    // 默认自由交互：规则边界 + 场景化反馈
+    setTimeout(() => {
+      addEntry('scene', '你的举动落入暮色里。四周的人与物按各自的轨迹继续运转——柳娘还在药田边，丹房的门半掩着，村口的风声没有停。');
+      addEntry('world', '意图已记录；当前行为未触发状态变更。你可以尝试更具体地接触某个人或某处地方。');
+    }, 350);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  sendBtn.onclick = () => { respond(input.value); input.value = ''; };
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { respond(input.value); input.value = ''; }
+  });
+
+  document.querySelectorAll('.hint').forEach(btn => {
+    btn.onclick = () => respond(btn.textContent);
+  });
+
+  document.querySelectorAll('.presence').forEach(btn => {
+    btn.onclick = () => {
+      const target = btn.dataset.target;
+      if (target === '柳娘') respond('问柳娘今天为何发愁');
+      if (target === '青禾') respond('去丹房看看青禾与炸裂的丹炉');
+      if (target === '石伯') respond('在石伯尸身旁驻足察看');
+    };
+  });
+
+  // 世界节拍
+  tickBtn.onclick = () => {
+    tickCount++;
+    if (tickCount === 1) {
+      addEntry('world', '世界节拍 · 片刻后：柳娘起身往丹房走了两步，又停住；村口围观的人散了三分之一，有人去寻里正。');
+    } else if (tickCount === 2) {
+      addEntry('world', '世界节拍 · 又过一阵：丹房里的焦味淡了些。柳娘把竹匾收进檐下，目光几次扫向丹房，像在等一个不会回来的人。');
+    } else if (tickCount === 3) {
+      addEntry('world', '世界节拍 · 天色更沉：村口传来木门开合的响声。石伯的尸身旁多了一盏没点亮的旧灯笼，不知是谁放的。');
+    } else {
+      addEntry('world', '世界节拍 · 夜色渐深，山雾压到药田边。NPC 仍按各自目标推演，未触发新的大事件。');
+    }
+  };
+
+  panelToggle.onclick = () => {
+    panelDrawer.classList.toggle('open');
+    panelToggle.textContent = panelDrawer.classList.contains('open')
+      ? '收起修士面板'
+      : '展开修士面板（原始状态投影）';
+  };
+</script>
+</body>
+</html>
