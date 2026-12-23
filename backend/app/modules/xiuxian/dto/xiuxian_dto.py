@@ -59,10 +59,17 @@ class NpcBriefDTO(BaseModel):
     memory_summary: str = ""
     has_shop: bool = False
     status: str = "alive"
+    # 渐进式认知阶段：none 未相识 / met 初识（仅名字+动作）/ observed 观察过（完整资料）
+    discovery: str = "none"
 
     @classmethod
     def from_model(
-        cls, npc: Npc, relation, player_id: str = "", has_shop: bool = False
+        cls,
+        npc: Npc,
+        relation,
+        player_id: str = "",
+        has_shop: bool = False,
+        discovery: str = "none",
     ) -> "NpcBriefDTO":
         return cls(
             id=npc.id,
@@ -75,6 +82,7 @@ class NpcBriefDTO(BaseModel):
             memory_summary=(npc.last_dialogue or {}).get(player_id, ""),
             has_shop=has_shop,
             status=npc.status,
+            discovery=discovery,
         )
 
 
@@ -180,6 +188,8 @@ class InspectDTO(BaseModel):
     relation_value: int
     attitude: str
     profile: dict[str, str] = Field(default_factory=dict)
+    appearance: dict[str, str] = Field(default_factory=dict)
+    observed: bool = True
     worry: dict | None = None
     possession_eligible: bool = False
     possession_note: str = ""

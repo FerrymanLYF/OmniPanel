@@ -11,7 +11,10 @@
     "profile": {
       "age": "十五六岁",
       "origin": "村东陈老三家的女儿",
-      "background": "幼时被送到丹房当学徒，跟着师父学炼丹"
+      "background": "幼时被送到丹房当学徒，跟着师父学炼丹",
+      "gender": "女",
+      "attire": "洗得发白的青色布衣，袖口沾着药渣",
+      "features": "眉眼清瘦，总低着头，话说得少"
     },
     "anchor_type": "free",
     "sect": null,
@@ -33,7 +36,10 @@
     "profile": {
       "age": "年近六旬",
       "origin": "土生土长的新手村人",
-      "background": "年轻时守过村口，如今仍每日巡逻"
+      "background": "年轻时守过村口，如今仍每日巡逻",
+      "gender": "男",
+      "attire": "深褐短打，腰间挂着一柄旧柴刀",
+      "features": "肩背宽厚，嗓门洪亮，站着时腰板挺得笔直"
     },
     "anchor_type": "free",
     "sect": null,
@@ -55,7 +61,10 @@
     "profile": {
       "age": "四十出头",
       "origin": "外村嫁来新手村",
-      "background": "在药田管了十来年账"
+      "background": "在药田管了十来年账",
+      "gender": "女",
+      "attire": "靛蓝围裙，鬓边别着一根木簪，袖口沾着药草汁",
+      "features": "面相和善，眼角有细纹，手指因常年理药有些发糙"
     },
     "anchor_type": "free",
     "sect": null,

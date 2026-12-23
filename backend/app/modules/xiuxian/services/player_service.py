@@ -101,16 +101,24 @@ class PlayerService:
 
     def _nearby_npcs(self, player: Player, radius: int) -> list[NpcBriefDTO]:
         result: list[NpcBriefDTO] = []
+        observed_ids = self.repository.list_observed_npc_ids(player.id)
         for npc in self.repository.list_npcs():
             if max(abs(npc.x - player.x), abs(npc.y - player.y)) > radius:
                 continue
             relation = self.repository.get_relation(player.id, npc.id)
+            if npc.id in observed_ids:
+                discovery = "observed"
+            elif self.repository.list_dialogues(player.id, npc.id, limit=1):
+                discovery = "met"
+            else:
+                discovery = "none"
             result.append(
                 NpcBriefDTO.from_model(
                     npc,
                     relation,
                     player_id=player.id,
                     has_shop=bool(self.repository.list_shop_stock(npc.id)),
+                    discovery=discovery,
                 )
             )
         return result

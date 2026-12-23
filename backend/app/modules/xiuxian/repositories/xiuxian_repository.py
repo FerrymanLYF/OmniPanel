@@ -102,6 +102,12 @@ CREATE TABLE IF NOT EXISTS world_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS npc_observations (
+    player_id TEXT NOT NULL,
+    npc_id TEXT NOT NULL,
+    observed_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, npc_id)
+);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -261,6 +267,8 @@ class XiuxianRepository(Protocol):
     def list_dialogues(
         self, player_id: str, npc_id: str, limit: int = 5
     ) -> list[Dialogue]: ...
+    def mark_npc_observed(self, player_id: str, npc_id: str) -> None: ...
+    def list_observed_npc_ids(self, player_id: str) -> set[str]: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
     def get_idempotent(self, key: str) -> dict | None: ...
     def save_idempotent(
@@ -731,6 +739,25 @@ class SqliteXiuxianRepository:
             )
             for row in reversed(rows)
         ]
+
+    # ------------------------------------------------------------------ NPC 观察记录
+    def mark_npc_observed(self, player_id: str, npc_id: str) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO npc_observations (player_id, npc_id, observed_at)
+                VALUES (?, ?, ?)
+                """,
+                (player_id, npc_id, _now()),
+            )
+
+    def list_observed_npc_ids(self, player_id: str) -> set[str]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT npc_id FROM npc_observations WHERE player_id = ?",
+                (player_id,),
+            ).fetchall()
+        return {row["npc_id"] for row in rows}
 
     # ------------------------------------------------------------------ 物品与背包
     def upsert_item(self, item: Item) -> None:

@@ -13,6 +13,7 @@ from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.llm_narrator import attitude_label
 
 PROFILE_FACT_KEYS = ("age", "origin", "background")
+APPEARANCE_KEYS = ("gender", "attire", "features")
 
 
 class InspectService:
@@ -32,7 +33,14 @@ class InspectService:
         relation = self.repository.get_relation(player_id, npc_id)
         attitude = attitude_label(relation.value)
         profile = dict(getattr(npc, "profile", None) or {})
+        appearance = {
+            key: str(profile[key]).strip()
+            for key in APPEARANCE_KEYS
+            if str(profile.get(key, "")).strip()
+        }
         realm = getattr(npc, "realm", "") or "炼气一层"
+        # 观察是玩家动作：首次成功观察幂等记录，用于渐进式信息解锁
+        self.repository.mark_npc_observed(player_id, npc_id)
 
         alive = npc.status == "alive"
         if alive:
@@ -57,6 +65,9 @@ class InspectService:
         )
 
         lines = [f"{npc.name}，{npc.role}，{realm}，{status_label}。"]
+        appearance_line = self._appearance_line(appearance)
+        if appearance_line:
+            lines.append(appearance_line)
         if npc.current_goal:
             lines.append(f"此刻正在{npc.current_goal}。")
         if worry:
@@ -82,8 +93,28 @@ class InspectService:
             relation_value=relation.value,
             attitude=attitude,
             profile=profile,
+            appearance=appearance,
+            observed=True,
             worry=worry,
             possession_eligible=possession_eligible,
             possession_note=possession_note,
             lines=lines,
         )
+
+    @staticmethod
+    def _appearance_line(appearance: dict[str, str]) -> str:
+        """把可直接观察的形貌字段拼成一句自然语言；全缺时返回空串。"""
+        gender = appearance.get("gender", "")
+        pronoun = "她" if gender == "女" else "他" if gender == "男" else "对方"
+        parts: list[str] = []
+        if gender:
+            parts.append(f"{pronoun}看起来是位{gender}子")
+        attire = appearance.get("attire", "")
+        if attire:
+            parts.append(f"穿着{attire}")
+        features = appearance.get("features", "")
+        if features:
+            parts.append(features)
+        if not parts:
+            return ""
+        return "，".join(parts[:2]) + ("；" + parts[2] if len(parts) > 2 else "") + "。"
