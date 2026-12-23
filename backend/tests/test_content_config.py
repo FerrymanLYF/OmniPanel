@@ -75,16 +75,16 @@ def test_validate_content_reports_all_configs() -> None:
     summary = validate_content()
 
     assert summary == {
-        "items": 3,
-        "shops": 2,
-        "quests": 3,
-        "npcs": 3,
-        "worries": 7,
+        "items": 7,
+        "shops": 0,
+        "quests": 0,
+        "npcs": 5,
         "realms": 12,
         "blocked_cells": 5,
         "cultivation_config": 1,
         "death_config": 1,
         "possession_config": 1,
+        "story_config": 1,
     }
 
 
@@ -93,11 +93,17 @@ def test_seeds_come_from_content(tmp_path: Path) -> None:
     NpcService(repository).ensure_seed()
 
     npc_ids = [npc.id for npc in repository.list_npcs()]
-    assert npc_ids == ["npc_liuniang", "npc_qinghe", "npc_shibo"]
+    assert npc_ids == [
+        "npc_shibo",
+        "npc_suwan",
+        "npc_zhaoda",
+        "npc_zhaoer",
+        "npc_zhaotu",
+    ]
     player = repository.get_player("player_default")
     assert player is not None
     assert (player.name, player.x, player.y, player.realm) == (
-        "林越",
+        "陈平",
         1,
         1,
         "炼气一层",

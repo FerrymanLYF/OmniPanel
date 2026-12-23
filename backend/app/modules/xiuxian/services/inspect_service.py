@@ -19,9 +19,9 @@ APPEARANCE_KEYS = ("gender", "attire", "features")
 class InspectService:
     """只读观察服务：聚合 NPC 身份、状态、目标、挂念、关系与魂穿资格。"""
 
-    def __init__(self, repository: XiuxianRepository, worry_service=None) -> None:
+    def __init__(self, repository: XiuxianRepository, story_service=None) -> None:
         self.repository = repository
-        self.worry_service = worry_service
+        self.story_service = story_service
 
     def inspect(self, player_id: str, npc_id: str) -> InspectDTO | None:
         if self.repository.get_player(player_id) is None:
@@ -60,9 +60,15 @@ class InspectService:
                 else "躯体已不可接管。"
             )
 
-        worry = (
-            self.worry_service.current(npc_id) if self.worry_service is not None else None
-        )
+        worry = None
+        secondary_worry = None
+        story_hints: list[str] = []
+        unlocked_texts: list[str] = []
+        if self.story_service is not None:
+            worry = self.story_service.main_worry(npc_id)
+            secondary_worry = self.story_service.secondary_worry(npc_id)
+            story_hints = self.story_service.inspect_hints(player_id, npc_id)
+            unlocked_texts = self.story_service.note_observe(player_id, npc_id)
 
         lines = [f"{npc.name}，{npc.role}，{realm}，{status_label}。"]
         appearance_line = self._appearance_line(appearance)
@@ -72,6 +78,12 @@ class InspectService:
             lines.append(f"此刻正在{npc.current_goal}。")
         if worry:
             lines.append(f"心事：{worry['title']}。{worry['hint']}")
+        if secondary_worry:
+            lines.append(f"挂念：{secondary_worry['title']}。{secondary_worry['hint']}")
+        for hint in story_hints:
+            lines.append(hint)
+        for text in unlocked_texts:
+            lines.append(text)
         facts = [
             str(profile[key]).strip()
             for key in PROFILE_FACT_KEYS
@@ -96,6 +108,8 @@ class InspectService:
             appearance=appearance,
             observed=True,
             worry=worry,
+            secondary_worry=secondary_worry,
+            story_hints=story_hints,
             possession_eligible=possession_eligible,
             possession_note=possession_note,
             lines=lines,

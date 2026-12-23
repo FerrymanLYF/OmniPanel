@@ -83,10 +83,10 @@ def test_state_instruction_output_falls_back(monkeypatch) -> None:
 
 
 def test_overlong_reply_is_truncated(monkeypatch) -> None:
-    _patch_reply(monkeypatch, "药" * 120)
+    _patch_reply(monkeypatch, "药" * 200)
     narrator = OpenAICompatibleNarrator(model="gpt-test", api_key="sk-test")
 
-    assert len(narrator.reply(NPC, "在吗")) == 80
+    assert len(narrator.reply(NPC, "在吗")) == 120
 
 
 def test_network_failure_falls_back(monkeypatch) -> None:

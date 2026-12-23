@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
 from app.core.container import (
     active_llm_name,
@@ -24,6 +24,7 @@ from app.core.container import (
     get_possession_service,
     get_quest_service,
     get_settings,
+    get_story_service,
     get_talk_service,
     get_tick_service,
     get_trade_service,
@@ -51,6 +52,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     MoveRequestDTO,
     MoveResultDTO,
     NpcSummaryDTO,
+    OpeningAckRequestDTO,
     PanelProjectionDTO,
     PlayerSummaryDTO,
     PlayerViewDTO,
@@ -64,6 +66,9 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     QuestReportResultDTO,
     QuestViewDTO,
     ShopViewDTO,
+    StoryActionRequestDTO,
+    StoryActionResultDTO,
+    StoryViewDTO,
     TalkRequestDTO,
     TalkResultDTO,
     TradeRequestDTO,
@@ -95,6 +100,7 @@ from app.modules.xiuxian.services.possession_service import (
     PossessionService,
 )
 from app.modules.xiuxian.services.quest_service import QuestError, QuestService
+from app.modules.xiuxian.services.story_service import StoryService
 from app.modules.xiuxian.services.talk_service import TalkError, TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeError, TradeService
@@ -293,6 +299,56 @@ def inspect_npc(
     if result is None:
         raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
     return result
+
+
+@mvp_router.get(
+    "/story/{player_id}",
+    response_model=StoryViewDTO,
+    summary="V3 新手村剧情视图（开场/地点/在场人物/局势/残魂/已知线索/可用行动/结局/离线摘要）",
+)
+def get_story(
+    player_id: str,
+    service: StoryService = Depends(get_story_service),
+) -> StoryViewDTO:
+    view = service.view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return view
+
+
+@mvp_router.post(
+    "/story/action",
+    response_model=StoryActionResultDTO,
+    summary="执行 V3 剧情行动（规则结算优先，再由叙事器生成台词）",
+)
+def story_action(
+    payload: StoryActionRequestDTO,
+    service: StoryService = Depends(get_story_service),
+) -> StoryActionResultDTO:
+    try:
+        return service.apply_action(
+            payload.player_id, payload.action, payload.params, seed=payload.seed
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="玩家不存在") from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@mvp_router.post(
+    "/story/opening/ack",
+    status_code=204,
+    summary="确认开场已展示（幂等，刷新不重复播开场）",
+)
+def story_opening_ack(
+    payload: OpeningAckRequestDTO,
+    service: StoryService = Depends(get_story_service),
+) -> Response:
+    try:
+        service.apply_action(payload.player_id, "ack_opening")
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="玩家不存在") from error
+    return Response(status_code=204)
 
 
 @mvp_router.get(

@@ -31,7 +31,7 @@ def repository(tmp_path: Path) -> SqliteXiuxianRepository:
         Player(**load_player()).model_copy(update={"id": "player_b", "name": "外乡人"})
     )
     repo.set_state("tick_seq", "10")
-    _kill(repo, "npc_qinghe")
+    _kill(repo, "npc_zhaoda")
     return repo
 
 
@@ -56,12 +56,12 @@ def test_enter_advance_and_remnant_is_terminal(
 ) -> None:
     service = PossessionService(repository)
 
-    entry = service.enter("player_default", "npc_qinghe", seed=5)
+    entry = service.enter("player_default", "npc_zhaoda", seed=5)
     assert entry is not None
     assert entry["state"] == "takeover"
-    assert entry["npc_name"] == "青禾"
+    assert entry["npc_name"] == "赵大"
     assert entry["lock_until_tick"] == 15
-    assert entry["suspicion_threshold"] == 50
+    assert entry["suspicion_threshold"] == 48
     assert entry["suspicion_roll"] == random.Random(5).randint(1, 100)
     assert entry["detected"] is (
         entry["suspicion_roll"] > entry["suspicion_threshold"]
@@ -86,9 +86,9 @@ def test_enter_requires_death_pool(repository: SqliteXiuxianRepository) -> None:
     service = PossessionService(repository)
 
     with pytest.raises(PossessionError):
-        service.enter("player_default", "npc_liuniang", seed=1)
+        service.enter("player_default", "npc_zhaoer", seed=1)
 
-    npc = repository.get_npc("npc_liuniang")
+    npc = repository.get_npc("npc_zhaoer")
     assert npc is not None
     npc.status = "dead"
     npc.hp = 0
@@ -97,25 +97,25 @@ def test_enter_requires_death_pool(repository: SqliteXiuxianRepository) -> None:
     repository.save_npc(npc)
 
     with pytest.raises(PossessionError):
-        service.enter("player_default", "npc_liuniang", seed=1)
+        service.enter("player_default", "npc_zhaoer", seed=1)
 
 
 def test_second_player_blocked_until_lock_expires(
     repository: SqliteXiuxianRepository,
 ) -> None:
     service = PossessionService(repository)
-    service.enter("player_default", "npc_qinghe", seed=5)
+    service.enter("player_default", "npc_zhaoda", seed=5)
 
     with pytest.raises(PossessionError):
-        service.enter("player_b", "npc_qinghe", seed=6)
+        service.enter("player_b", "npc_zhaoda", seed=6)
 
     service.release("player_default")
 
     with pytest.raises(PossessionError):
-        service.enter("player_b", "npc_qinghe", seed=6)
+        service.enter("player_b", "npc_zhaoda", seed=6)
 
     repository.set_state("tick_seq", "20")
-    entry = service.enter("player_b", "npc_qinghe", seed=6)
+    entry = service.enter("player_b", "npc_zhaoda", seed=6)
     assert entry is not None and entry["player_id"] == "player_b"
 
 
@@ -145,7 +145,7 @@ def test_possession_api_contract(repository: SqliteXiuxianRepository) -> None:
 
     entered = client.post(
         "/api/possession/enter",
-        json={"player_id": "player_default", "npc_id": "npc_qinghe"},
+        json={"player_id": "player_default", "npc_id": "npc_zhaoda"},
     )
     assert entered.status_code == 200
     assert entered.json()["state"] == "takeover"

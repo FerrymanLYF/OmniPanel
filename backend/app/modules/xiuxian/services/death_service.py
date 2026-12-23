@@ -40,7 +40,12 @@ class DeathService:
         for npc in self.repository.list_npcs():
             if npc.status != "dead":
                 continue
-            if npc.killer_type != "player":
+            # V3 剧情：赵屠只能被借刀/苏晚/陷阱等非玩家击杀后夺舍，
+            # 玩家亲手击杀的赵屠不进入夺舍池；其他 NPC 仍沿用玩家击杀规则
+            if npc.id == "npc_zhaotu":
+                if npc.killer_type not in ("npc", "trap", "environment"):
+                    continue
+            elif npc.killer_type != "player":
                 continue
             if window > 0 and tick - npc.died_tick > window:
                 continue

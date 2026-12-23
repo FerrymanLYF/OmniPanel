@@ -11,13 +11,7 @@ from __future__ import annotations
 
 from app.modules.xiuxian.models.xiuxian import InventoryEntry, Item
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
-from app.modules.xiuxian.services.content_loader import load_items
-
-INITIAL_INVENTORY: tuple[tuple[str, int], ...] = (
-    ("item_heal_pill", 2),
-    ("item_spirit_herb", 1),
-    ("item_jade_token", 1),
-)
+from app.modules.xiuxian.services.content_loader import load_items, load_player
 
 
 class InventoryError(ValueError):
@@ -53,11 +47,17 @@ class InventoryService:
         return len(entries)
 
     def ensure_seed(self, player_id: str = "player_default") -> None:
-        """给新玩家发放初始物品；已有背包则不动，保证幂等。"""
+        """按 player.json 的 initial_inventory 发放初始物品；已有背包则不动，保证幂等。"""
         if self.repository.list_inventory(player_id):
             return
-        for item_id, quantity in INITIAL_INVENTORY:
-            self.grant(player_id, item_id, quantity, silent=True)
+        config = load_player()
+        for row in config.get("initial_inventory", []) or []:
+            self.grant(
+                player_id,
+                str(row["item_id"]),
+                int(row.get("quantity", 1)),
+                silent=True,
+            )
 
     # ------------------------------------------------------------------ 查询
     def view(self, player_id: str) -> dict | None:

@@ -40,19 +40,19 @@ def test_train_accumulates_until_realm_threshold(
 
     first = service.train("player_default")
     assert first is not None
-    # base 10 + spi 50//10 + 炼气一层 order1 * 2 = 17
-    assert first["gained"] == 17
-    assert first["cultivation"] == 17
+    # base 10 + spi 45//10 + 炼气一层 order1 * 2 = 16
+    assert first["gained"] == 16
+    assert first["cultivation"] == 16
     assert first["required"] == 100
     assert first["can_breakthrough"] is False
 
-    for _ in range(4):
+    for _ in range(5):
         service.train("player_default")
 
     capped = service.train("player_default")
     assert capped is not None
     assert capped["cultivation"] == 100
-    assert capped["gained"] == 15
+    assert capped["gained"] == 4
     assert capped["can_breakthrough"] is True
     assert capped["progress_percent"] == 100
 
@@ -79,9 +79,9 @@ def test_daily_cap_is_enforced(
     )
     service = CultivationService(repository)
 
-    assert service.train("player_default")["gained"] == 17
+    assert service.train("player_default")["gained"] == 16
     second = service.train("player_default")
-    assert second["gained"] == 3
+    assert second["gained"] == 4
     assert second["daily_used"] == 20
 
     with pytest.raises(CultivationError):
@@ -117,9 +117,9 @@ def test_cultivation_api_contract(repository: SqliteXiuxianRepository) -> None:
     trained = client.post("/api/cultivate", json={"player_id": "player_default"})
     assert trained.status_code == 200
     body = trained.json()
-    assert body["gained"] == 17
-    assert body["cultivation"] == 17
-    assert body["daily_used"] == 17
+    assert body["gained"] == 16
+    assert body["cultivation"] == 16
+    assert body["daily_used"] == 16
 
     assert client.get("/api/cultivation/ghost").status_code == 404
     assert (
@@ -137,9 +137,9 @@ def _set_cultivation(
 
 
 def _chance() -> int:
-    """炼气一层、luk=50 时的突破概率（与服务端公式一致）。"""
+    """炼气一层、luk=40 时的突破概率（与服务端公式一致）。"""
     config = load_cultivation()
-    return config["breakthrough_base_chance"] + 50 // config[
+    return config["breakthrough_base_chance"] + 40 // config[
         "breakthrough_luck_divisor"
     ]
 

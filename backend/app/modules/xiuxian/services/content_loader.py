@@ -495,6 +495,50 @@ def load_worries() -> dict:
     return payload
 
 
+def load_story() -> dict:
+    """加载并校验新手村 V3 剧情配置（开场/地点/事实/人物参数/结局）。"""
+    payload = _read_json("story.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 story.json 应为对象")
+    for field in ("scenario_version", "opening", "locations", "facts", "zhaotu", "suwan", "shibo", "soul", "witness", "offline", "endings"):
+        if field not in payload:
+            raise ContentConfigError(f"内容配置 story.json 缺少字段：{field}")
+    beats = _require_list("story.json", payload["opening"])
+    for index, beat in enumerate(beats):
+        if not isinstance(beat, dict):
+            raise ContentConfigError(f"内容配置 story.json 第 {index} 条开场应为对象")
+        _require_str(beat, "id", "story.json", index)
+        _require_str(beat, "kind", "story.json", index)
+        _require_str(beat, "text", "story.json", index)
+    locations = _require_list("story.json", payload["locations"])
+    location_ids: set[str] = set()
+    for index, loc in enumerate(locations):
+        if not isinstance(loc, dict):
+            raise ContentConfigError(f"内容配置 story.json 第 {index} 个地点应为对象")
+        loc_id = _require_str(loc, "id", "story.json", index)
+        _require_str(loc, "name", "story.json", index)
+        if loc_id in location_ids:
+            raise ContentConfigError(f"内容配置 story.json 地点 id 重复：{loc_id}")
+        location_ids.add(loc_id)
+    if "home" not in location_ids:
+        raise ContentConfigError("内容配置 story.json 必须包含 home 地点")
+    facts = _require_list("story.json", payload["facts"])
+    fact_keys: set[str] = set()
+    for index, fact in enumerate(facts):
+        if not isinstance(fact, dict):
+            raise ContentConfigError(f"内容配置 story.json 第 {index} 条事实应为对象")
+        key = _require_str(fact, "key", "story.json", index)
+        _require_str(fact, "label", "story.json", index)
+        if key in fact_keys:
+            raise ContentConfigError(f"内容配置 story.json 事实 key 重复：{key}")
+        fact_keys.add(key)
+    if not isinstance(payload["zhaotu"], dict) or not isinstance(payload["zhaotu"].get("stages"), list):
+        raise ContentConfigError("内容配置 story.json 的 zhaotu.stages 应为数组")
+    if not isinstance(payload["endings"], dict) or not payload["endings"]:
+        raise ContentConfigError("内容配置 story.json 的 endings 应为非空对象")
+    return payload
+
+
 def validate_content() -> dict[str, int]:
     """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
 
@@ -505,7 +549,7 @@ def validate_content() -> dict[str, int]:
         "shops": len(load_shops()),
         "quests": len(load_quests()),
         "npcs": len(load_npcs()),
-        "worries": len(load_worries()["worries"]),
+        "story_config": 1,
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
         "cultivation_config": 1,

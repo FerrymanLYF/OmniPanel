@@ -46,7 +46,7 @@ def _seed_events(repo: SqliteXiuxianRepository, count: int) -> list[int]:
     ids = []
     for index in range(count):
         event = repo.add_event(
-            WorldEvent(type="npc_idle", payload={"npc_id": "npc_qinghe", "seq": index})
+            WorldEvent(type="npc_idle", payload={"npc_id": "npc_suwan", "seq": index})
         )
         ids.append(event.id)
     return ids
@@ -114,7 +114,7 @@ def test_prune_events_respects_retention_policy(
     assert remaining[-1].payload["seq"] == 11
 
     fresh = repository.add_event(
-        WorldEvent(type="npc_idle", payload={"npc_id": "npc_liuniang", "seq": 99})
+        WorldEvent(type="npc_idle", payload={"npc_id": "npc_zhaoda", "seq": 99})
     )
     assert fresh.id is not None
     assert repository.list_events(since=fresh.id - 1)[0].id == fresh.id
@@ -170,7 +170,7 @@ def test_move_and_talk_emit_registered_events(
 ) -> None:
     MoveService(repository).move("player_default", 1, 0)
     TalkService(repository, StubNarrator()).talk(
-        "player_default", "npc_qinghe", "谢谢你的帮助"
+        "player_default", "npc_suwan", "谢谢你的帮助"
     )
 
     events = repository.list_events()

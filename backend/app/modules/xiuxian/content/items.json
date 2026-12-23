@@ -8,18 +8,50 @@
     "effect": { "type": "heal", "value": 30 }
   },
   {
-    "id": "item_spirit_herb",
-    "name": "灵草",
+    "id": "item_debt_note",
+    "name": "欠条",
+    "kind": "misc",
+    "description": "陈平欠赵屠三十灵石印子钱的字据",
+    "stackable": false,
+    "effect": {}
+  },
+  {
+    "id": "item_land_deed",
+    "name": "地契",
+    "kind": "misc",
+    "description": "陈家祖屋与薄田的地契，藏在灶台暗格里",
+    "stackable": false,
+    "effect": {}
+  },
+  {
+    "id": "item_hidden_savings",
+    "name": "碎银袋",
+    "kind": "misc",
+    "description": "原主悄悄攒下的一小袋碎银与灵石",
+    "stackable": false,
+    "effect": {}
+  },
+  {
+    "id": "item_kitchen_knife",
+    "name": "厨刀",
+    "kind": "weapon",
+    "description": "灶间磨得发亮的旧厨刀，勉强能防身",
+    "stackable": false,
+    "effect": {}
+  },
+  {
+    "id": "item_poison_herb",
+    "name": "毒草",
     "kind": "material",
-    "description": "药田常见的灵草，可作炼丹材料",
+    "description": "村口阴湿处采来的毒草，可交给懂药的人设局",
     "stackable": true,
     "effect": {}
   },
   {
-    "id": "item_jade_token",
-    "name": "青玉牌",
+    "id": "item_road_pass",
+    "name": "路引",
     "kind": "misc",
-    "description": "新手村发放的身份玉牌，不可叠加",
+    "description": "石伯掌管的出村路引，没有它逃不出村口",
     "stackable": false,
     "effect": {}
   }

@@ -32,7 +32,7 @@ def _clear_overrides():
     app.dependency_overrides.clear()
 
 
-def _kill(repository: SqliteXiuxianRepository, npc_id: str = "npc_qinghe") -> None:
+def _kill(repository: SqliteXiuxianRepository, npc_id: str = "npc_suwan") -> None:
     combat = CombatService(repository)
     combat.start("player_default", npc_id, seed=42)
     for _ in range(40):
@@ -46,7 +46,7 @@ def test_pool_contains_player_kill(repository: SqliteXiuxianRepository) -> None:
     _kill(repository)
 
     pool = DeathService(repository).pool()
-    assert [entry["npc_id"] for entry in pool["npcs"]] == ["npc_qinghe"]
+    assert [entry["npc_id"] for entry in pool["npcs"]] == ["npc_suwan"]
     entry = pool["npcs"][0]
     assert entry["killer_type"] == "player"
     assert entry["killer_id"] == "player_default"
@@ -75,7 +75,7 @@ def test_pool_window_expires_by_world_day(
 
 
 def test_non_player_kills_are_excluded(repository: SqliteXiuxianRepository) -> None:
-    npc = repository.get_npc("npc_liuniang")
+    npc = repository.get_npc("npc_zhaoda")
     assert npc is not None
     npc.status = "dead"
     npc.hp = 0
@@ -92,8 +92,8 @@ def test_tick_skips_dead_npc(repository: SqliteXiuxianRepository) -> None:
 
     events = TickService(repository).run_tick()
     npc_ids = [event.payload.get("npc_id") for event in events]
-    assert "npc_qinghe" not in npc_ids
-    assert len(events) == 2
+    assert "npc_suwan" not in npc_ids
+    assert len(events) == 4
 
 
 def test_death_pool_api_contract(repository: SqliteXiuxianRepository) -> None:
@@ -104,7 +104,7 @@ def test_death_pool_api_contract(repository: SqliteXiuxianRepository) -> None:
     response = client.get("/api/dead-npcs")
     assert response.status_code == 200
     body = response.json()
-    assert body["npcs"][0]["npc_id"] == "npc_qinghe"
+    assert body["npcs"][0]["npc_id"] == "npc_suwan"
     assert body["npcs"][0]["died_day"] == 0
 
     narrowed = client.get("/api/dead-npcs?within_days=1")

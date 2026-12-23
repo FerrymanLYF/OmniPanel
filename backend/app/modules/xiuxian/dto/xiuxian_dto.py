@@ -170,7 +170,7 @@ class TalkResultDTO(BaseModel):
     state_changed: bool
     relation_delta: int
     memory_summary: str = ""
-    source: str = "stub"
+    source: str = "template"
     intent: str = ""
     action_result: ActionResultDTO | None = None
 
@@ -191,9 +191,102 @@ class InspectDTO(BaseModel):
     appearance: dict[str, str] = Field(default_factory=dict)
     observed: bool = True
     worry: dict | None = None
+    secondary_worry: dict | None = None
+    story_hints: list[str] = Field(default_factory=list)
     possession_eligible: bool = False
     possession_note: str = ""
     lines: list[str] = Field(default_factory=list)
+
+
+class StoryBeatDTO(BaseModel):
+    id: str
+    kind: str
+    speaker: str = ""
+    text: str
+
+
+class StoryLocationDTO(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+
+
+class StoryDilemmaDTO(BaseModel):
+    stage: str = ""
+    stage_label: str = ""
+    pressure_line: str = ""
+    patience_line: str = ""
+    window_open: bool = True
+
+
+class StorySoulDTO(BaseModel):
+    state_label: str = ""
+    hint: str = ""
+    sync_band: str = ""
+
+
+class StoryFactDTO(BaseModel):
+    key: str
+    label: str
+
+
+class StoryActionOptionDTO(BaseModel):
+    key: str
+    label: str
+    text: str = ""
+    target_npc_id: str = ""
+    location: str = ""
+    params: dict = Field(default_factory=dict)
+
+
+class StoryEndingDTO(BaseModel):
+    key: str
+    title: str
+    summary: str = ""
+
+
+class StoryViewDTO(BaseModel):
+    player_id: str
+    scenario_version: str = "v3"
+    opening: dict
+    location: StoryLocationDTO
+    locations: list[StoryLocationDTO] = Field(default_factory=list)
+    actors: list[NpcBriefDTO] = Field(default_factory=list)
+    dilemma: StoryDilemmaDTO
+    soul: StorySoulDTO
+    known_facts: list[StoryFactDTO] = Field(default_factory=list)
+    available_actions: list[StoryActionOptionDTO] = Field(default_factory=list)
+    ending: StoryEndingDTO | None = None
+    offline_summary: list[str] = Field(default_factory=list)
+    combat: dict | None = None
+    debug: dict = Field(default_factory=dict)
+
+
+class StoryActionRequestDTO(BaseModel):
+    player_id: str
+    action: str
+    params: dict = Field(default_factory=dict)
+    seed: int | None = None
+
+
+class StoryActionResultDTO(BaseModel):
+    ok: bool = True
+    action: str
+    label: str
+    rule_text: str = ""
+    brief: str = ""
+    speaker_npc_id: str = ""
+    reply: str = ""
+    source: str = "rule"
+    state_changed: bool = False
+    intent: str = ""
+    relation_delta: int = 0
+    llm_narrate: bool = False
+    debug: dict = Field(default_factory=dict)
+
+
+class OpeningAckRequestDTO(BaseModel):
+    player_id: str
 
 
 class DialogueDTO(BaseModel):

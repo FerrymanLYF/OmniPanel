@@ -19,7 +19,7 @@ from app.modules.xiuxian.services.llm_narrator import (
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.talk_service import TalkService
 
-NPC_IDS = ("npc_qinghe", "npc_shibo", "npc_liuniang")
+NPC_IDS = ("npc_suwan", "npc_shibo", "npc_zhaotu")
 
 
 class _InjectingNarrator:
@@ -66,7 +66,7 @@ def test_talk_with_all_three_npcs(repository: SqliteXiuxianRepository) -> None:
             assert response.status_code == 200
             body = response.json()
             assert body["reply"]
-            assert len(body["reply"]) <= 80
+            assert len(body["reply"]) <= 120
             assert "{" not in body["reply"]
             assert body["relation_delta"] == 0
             assert body["state_changed"] is False
@@ -81,7 +81,7 @@ def test_talk_persists_dialogue_and_relation(repository: SqliteXiuxianRepository
             "/api/talk",
             json={
                 "player_id": "player_default",
-                "npc_id": "npc_qinghe",
+                "npc_id": "npc_suwan",
                 "message": "谢谢你的帮助，这是一份礼物",
             },
         )
@@ -90,12 +90,12 @@ def test_talk_persists_dialogue_and_relation(repository: SqliteXiuxianRepository
         assert body["relation_delta"] == 6
         assert body["state_changed"] is True
 
-        assert repository.get_relation("player_default", "npc_qinghe").value == 56
-        dialogues = repository.list_dialogues("player_default", "npc_qinghe", limit=5)
+        assert repository.get_relation("player_default", "npc_suwan").value == 56
+        dialogues = repository.list_dialogues("player_default", "npc_suwan", limit=5)
         assert len(dialogues) == 1
         assert dialogues[0].player_msg == "谢谢你的帮助，这是一份礼物"
 
-        npc = repository.get_npc("npc_qinghe")
+        npc = repository.get_npc("npc_suwan")
         assert npc is not None
         # M3-03 起 last_dialogue 以 player_id 为键存本轮摘要
         assert "谢谢你的帮助，这是一份礼物" in npc.last_dialogue["player_default"]
@@ -108,7 +108,7 @@ def test_talk_rejects_empty_and_overlong_message(repository: SqliteXiuxianReposi
     try:
         empty = client.post(
             "/api/talk",
-            json={"player_id": "player_default", "npc_id": "npc_qinghe", "message": ""},
+            json={"player_id": "player_default", "npc_id": "npc_suwan", "message": ""},
         )
         assert empty.status_code == 422
 
@@ -116,7 +116,7 @@ def test_talk_rejects_empty_and_overlong_message(repository: SqliteXiuxianReposi
             "/api/talk",
             json={
                 "player_id": "player_default",
-                "npc_id": "npc_qinghe",
+                "npc_id": "npc_suwan",
                 "message": "长" * 201,
             },
         )
@@ -130,7 +130,7 @@ def test_talk_unknown_player_or_npc_returns_404(repository: SqliteXiuxianReposit
     try:
         no_player = client.post(
             "/api/talk",
-            json={"player_id": "ghost", "npc_id": "npc_qinghe", "message": "你好"},
+            json={"player_id": "ghost", "npc_id": "npc_suwan", "message": "你好"},
         )
         assert no_player.status_code == 404
 
@@ -159,7 +159,7 @@ def test_state_instruction_injection_falls_back(repository: SqliteXiuxianReposit
         assert body["reply"] == expected
         assert body["reply"] != FALLBACK_REPLY
         assert "{" not in body["reply"] and "修为" not in body["reply"]
-        assert len(body["reply"]) <= 80
+        assert len(body["reply"]) <= 120
 
         stored = repository.list_dialogues("player_default", "npc_shibo", limit=5)
         assert stored[0].npc_reply == expected
@@ -172,11 +172,11 @@ def test_narrator_exception_falls_back(repository: SqliteXiuxianRepository) -> N
     try:
         response = client.post(
             "/api/talk",
-            json={"player_id": "player_default", "npc_id": "npc_liuniang", "message": "在吗"},
+            json={"player_id": "player_default", "npc_id": "npc_suwan", "message": "在吗"},
         )
         assert response.status_code == 200
         body = response.json()
-        npc = repository.get_npc("npc_liuniang")
+        npc = repository.get_npc("npc_suwan")
         assert npc is not None
         assert body["source"] == "fallback"
         assert body["reply"] == template_reply(npc, "在吗", 50)
@@ -204,10 +204,10 @@ def test_talk_response_source_stub_for_stub_narrator(
     try:
         response = client.post(
             "/api/talk",
-            json={"player_id": "player_default", "npc_id": "npc_liuniang", "message": "你好"},
+            json={"player_id": "player_default", "npc_id": "npc_suwan", "message": "你好"},
         )
         assert response.status_code == 200
-        assert response.json()["source"] == "stub"
+        assert response.json()["source"] == "template"
     finally:
         app.dependency_overrides.clear()
 
@@ -221,7 +221,7 @@ def test_talk_response_source_llm_for_llm_narrator(
             "/api/talk",
             json={
                 "player_id": "player_default",
-                "npc_id": "npc_liuniang",
+                "npc_id": "npc_suwan",
                 "message": "你多大了",
             },
         )
@@ -234,7 +234,7 @@ def test_talk_response_source_llm_for_llm_narrator(
 
 
 def test_stub_reply_varies_by_question(repository: SqliteXiuxianRepository) -> None:
-    npc = repository.get_npc("npc_liuniang")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     stub = StubNarrator()
 
@@ -246,7 +246,7 @@ def test_stub_reply_varies_by_question(repository: SqliteXiuxianRepository) -> N
 
     replies = [age, doing, greeting, identity, thanks]
     assert len(set(replies)) == len(replies)
-    assert all(reply and len(reply) <= 80 for reply in replies)
+    assert all(reply and len(reply) <= 120 for reply in replies)
     assert npc.current_goal in doing
     assert npc.current_goal in thanks
     assert npc.role in identity
@@ -256,7 +256,7 @@ def test_prompt_allows_answering_unrelated_questions() -> None:
     from app.modules.xiuxian.services.llm_narrator import build_npc_prompt
 
     npc = Npc(
-        id="npc_liuniang",
+        id="npc_suwan",
         name="柳娘",
         role="药田管事",
         personality="温和健谈",
@@ -275,7 +275,7 @@ def test_dialogue_history_endpoint_returns_backend_records(
     try:
         empty = client.get(
             "/api/dialogues",
-            params={"player_id": "player_default", "npc_id": "npc_qinghe"},
+            params={"player_id": "player_default", "npc_id": "npc_suwan"},
         )
         assert empty.status_code == 200
         assert empty.json() == []
@@ -285,14 +285,14 @@ def test_dialogue_history_endpoint_returns_backend_records(
                 "/api/talk",
                 json={
                     "player_id": "player_default",
-                    "npc_id": "npc_qinghe",
+                    "npc_id": "npc_suwan",
                     "message": message,
                 },
             )
 
         response = client.get(
             "/api/dialogues",
-            params={"player_id": "player_default", "npc_id": "npc_qinghe", "limit": 5},
+            params={"player_id": "player_default", "npc_id": "npc_suwan", "limit": 5},
         )
         assert response.status_code == 200
         body = response.json()
@@ -301,7 +301,7 @@ def test_dialogue_history_endpoint_returns_backend_records(
 
         missing = client.get(
             "/api/dialogues",
-            params={"player_id": "ghost", "npc_id": "npc_qinghe"},
+            params={"player_id": "ghost", "npc_id": "npc_suwan"},
         )
         assert missing.status_code == 404
     finally:
@@ -312,15 +312,15 @@ def test_relation_bounds_and_history_truncation(repository: SqliteXiuxianReposit
     service = TalkService(repository, StubNarrator())
 
     for _ in range(3):
-        service.talk("player_default", "npc_qinghe", "滚开，你这个废物")
-    assert repository.get_relation("player_default", "npc_qinghe").value == 32
+        service.talk("player_default", "npc_suwan", "滚开，你这个废物")
+    assert repository.get_relation("player_default", "npc_suwan").value == 32
 
     for _ in range(20):
-        service.talk("player_default", "npc_qinghe", "谢谢")
+        service.talk("player_default", "npc_suwan", "谢谢")
 
-    relation = repository.get_relation("player_default", "npc_qinghe")
+    relation = repository.get_relation("player_default", "npc_suwan")
     assert 0 <= relation.value <= 100
 
-    recent = repository.list_dialogues("player_default", "npc_qinghe", limit=5)
+    recent = repository.list_dialogues("player_default", "npc_suwan", limit=5)
     assert len(recent) == 5
     assert recent[-1].player_msg == "谢谢"

@@ -35,7 +35,7 @@ def test_readiness_reports_version_and_counts(tmp_path: Path) -> None:
     assert body["status"] == "ready"
     assert body["version"]
     assert body["players"] == 1
-    assert body["npcs"] == 3
+    assert body["npcs"] == 5
     assert body["llm_provider"] == "stub"
     assert body["tick_seq"] == 0
     assert client.get("/api/xiuxian/health").status_code == 200
@@ -74,7 +74,7 @@ def test_input_boundaries_are_rejected(tmp_path: Path) -> None:
         "/api/talk",
         json={
             "player_id": "player_default",
-            "npc_id": "npc_qinghe",
+            "npc_id": "npc_suwan",
             "message": "长" * 201,
         },
     )
@@ -89,7 +89,7 @@ def test_input_boundaries_are_rejected(tmp_path: Path) -> None:
         "/api/trade",
         json={
             "player_id": "player_default",
-            "npc_id": "npc_liuniang",
+            "npc_id": "npc_zhaotu",
             "item_id": "item_heal_pill",
             "quantity": 0,
             "direction": "buy",

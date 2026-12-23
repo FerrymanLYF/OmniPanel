@@ -25,10 +25,10 @@ from app.modules.xiuxian.services.player_service import PlayerService
 from app.modules.xiuxian.services.possession_service import PossessionService
 from app.modules.xiuxian.services.quest_service import QuestService
 from app.modules.xiuxian.services.relation_service import RelationService
+from app.modules.xiuxian.services.story_service import StoryService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeService
-from app.modules.xiuxian.services.worry_service import WorryService
 
 logger = logging.getLogger("app.core.container")
 
@@ -115,9 +115,17 @@ def get_relation_service() -> RelationService:
 
 
 @lru_cache(maxsize=1)
-def get_worry_service() -> WorryService:
-    get_npc_service()  # 确保 NPC 种子已就绪
-    service = WorryService(get_xiuxian_repository(), get_event_service())
+def get_story_service() -> StoryService:
+    """V3 剧情规则引擎：唯一挂念/阶段/结局权威，LLM 仅做叙事。"""
+    get_npc_service()  # 确保 V3 人物种子与默认玩家已就绪
+    service = StoryService(
+        get_xiuxian_repository(),
+        get_event_service(),
+        get_narrator(),
+        get_inventory_service(),
+        get_combat_service(),
+        get_possession_service(),
+    )
     service.sync_content()
     return service
 
@@ -129,14 +137,14 @@ def get_talk_service() -> TalkService:
         get_xiuxian_repository(),
         get_narrator(),
         get_event_service(),
-        get_worry_service(),
+        get_story_service(),
     )
 
 
 @lru_cache(maxsize=1)
 def get_inspect_service() -> InspectService:
     get_npc_service()  # 确保旧库在首次观察前已同步 realm/profile
-    return InspectService(get_xiuxian_repository(), get_worry_service())
+    return InspectService(get_xiuxian_repository(), get_story_service())
 
 
 @lru_cache(maxsize=1)
@@ -155,7 +163,7 @@ def get_tick_service() -> TickService:
         get_xiuxian_repository(),
         retention_days=settings.event_retention_days,
         retention_max=settings.event_retention_max,
-        worry_service=get_worry_service(),
+        story_service=get_story_service(),
     )
 
 

@@ -32,7 +32,7 @@ def test_single_tick_updates_npcs_and_creates_events(tmp_path: Path) -> None:
 
     events = TickService(repository).run_tick()
 
-    assert len(events) == 3
+    assert len(events) == 5
     assert all(event.id is not None for event in events)
     assert {event.type for event in events} <= {"npc_move", "npc_idle"}
     assert all("npc_id" in event.payload for event in events)
@@ -47,14 +47,14 @@ def test_event_cursor_is_incremental_and_not_repeated(tmp_path: Path) -> None:
 
     service.run_tick()
     first_batch = service.list_events(since=0)
-    assert len(first_batch) == 3
+    assert len(first_batch) == 5
 
     cursor = first_batch[-1].id
     assert service.list_events(since=cursor) == []
 
     service.run_tick()
     second_batch = service.list_events(since=cursor)
-    assert len(second_batch) == 3
+    assert len(second_batch) == 5
     assert all(event.id > cursor for event in second_batch)
 
     assert service.list_events(since=second_batch[-1].id) == []
@@ -72,7 +72,7 @@ def test_events_api_returns_sorted_payloads(tmp_path: Path) -> None:
         response = client.get("/api/events?since=0")
         assert response.status_code == 200
         body = response.json()
-        assert len(body) == 3
+        assert len(body) == 5
         assert [item["id"] for item in body] == sorted(item["id"] for item in body)
         assert {"id", "type", "payload", "created_at"} <= set(body[0])
         assert body[0]["created_at"]

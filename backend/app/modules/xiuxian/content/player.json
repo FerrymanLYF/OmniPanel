@@ -1,11 +1,13 @@
 {
   "id": "player_default",
-  "name": "林越",
+  "name": "陈平",
   "x": 1,
   "y": 1,
   "realm": "炼气一层",
-  "stats": { "str": 50, "agi": 50, "spi": 50, "luk": 50 },
-  "hp": 100,
+  "stats": { "str": 35, "agi": 40, "spi": 45, "luk": 40 },
+  "hp": 60,
   "max_hp": 100,
-  "spirit_stones": 100
+  "spirit_stones": 20,
+  "conditions": [{ "type": "bad", "name": "重伤初醒" }],
+  "initial_inventory": []
 }

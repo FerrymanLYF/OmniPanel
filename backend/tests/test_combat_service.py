@@ -35,25 +35,25 @@ def test_start_combat_records_seed_and_hp(
     repository: SqliteXiuxianRepository,
 ) -> None:
     service = CombatService(repository)
-    view = service.start("player_default", "npc_qinghe", seed=42)
+    view = service.start("player_default", "npc_suwan", seed=42)
 
     assert view is not None
     assert view["status"] == "active"
-    assert view["npc_name"] == "青禾"
-    assert (view["player_hp"], view["npc_hp"]) == (100, 60)
+    assert view["npc_name"] == "苏晚"
+    assert (view["player_hp"], view["npc_hp"]) == (60, 40)
     assert view["seed"] == 42
     assert view["log"] == [] and view["narrative"] == []
     assert [event.type for event in repository.list_events()] == ["combat_start"]
 
     with pytest.raises(CombatError):
-        service.start("player_default", "npc_qinghe", seed=43)
+        service.start("player_default", "npc_suwan", seed=43)
 
 
 def test_movement_blocked_during_combat(
     repository: SqliteXiuxianRepository,
 ) -> None:
     combat = CombatService(repository)
-    combat.start("player_default", "npc_qinghe", seed=42)
+    combat.start("player_default", "npc_suwan", seed=42)
 
     ok, _, reason = MoveService(repository).move("player_default", 1, 0)
     assert ok is False
@@ -72,7 +72,7 @@ def test_attack_until_player_wins_and_npc_dies(
     repository: SqliteXiuxianRepository,
 ) -> None:
     service = CombatService(repository)
-    service.start("player_default", "npc_qinghe", seed=42)
+    service.start("player_default", "npc_suwan", seed=42)
 
     view = None
     for _ in range(30):
@@ -87,7 +87,7 @@ def test_attack_until_player_wins_and_npc_dies(
     assert view["log"] and view["narrative"]
     assert all("damage" in entry for entry in view["log"] if entry["action"] == "attack")
 
-    npc = repository.get_npc("npc_qinghe")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     assert npc.status == "dead"
     assert npc.killer_type == "player" and npc.killer_id == "player_default"
@@ -101,7 +101,7 @@ def test_attack_until_player_wins_and_npc_dies(
     }
 
     with pytest.raises(CombatError):
-        service.start("player_default", "npc_qinghe", seed=44)
+        service.start("player_default", "npc_suwan", seed=44)
 
 
 def test_defend_never_increases_damage_taken(
@@ -128,7 +128,7 @@ def test_flee_can_end_combat(
     seed = next(
         seed
         for seed in range(1, 5000)
-        if random.Random(f"{seed}:1:flee").randint(1, 100) <= 60
+        if random.Random(f"{seed}:1:flee").randint(1, 100) <= 58
     )
     service = CombatService(repository)
     service.start("player_default", "npc_shibo", seed=seed)
@@ -189,7 +189,7 @@ def test_combat_api_contract(repository: SqliteXiuxianRepository) -> None:
 
     started = client.post(
         "/api/combat/start",
-        json={"player_id": "player_default", "npc_id": "npc_qinghe"},
+        json={"player_id": "player_default", "npc_id": "npc_suwan"},
     )
     assert started.status_code == 200
     body = started.json()
@@ -205,7 +205,7 @@ def test_combat_api_contract(repository: SqliteXiuxianRepository) -> None:
     assert (
         client.post(
             "/api/combat/start",
-            json={"player_id": "player_default", "npc_id": "npc_qinghe"},
+            json={"player_id": "player_default", "npc_id": "npc_suwan"},
         ).status_code
         == 400
     )

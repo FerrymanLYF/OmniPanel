@@ -54,12 +54,12 @@ def test_seed_is_idempotent_and_nearby_filters_by_distance(tmp_path: Path) -> No
     service.ensure_seed()
 
     npcs = service.list_npcs()
-    assert len(npcs) == 3
-    assert {npc.name for npc in npcs} == {"青禾", "石伯", "柳娘"}
+    assert len(npcs) == 5
+    assert {npc.name for npc in npcs} == {"苏晚", "赵屠", "石伯", "赵大", "赵二"}
 
     player = Player(id="p1", name="林越", x=4, y=3)
     nearby_ids = {npc.id for npc in service.nearby(player, radius=2)}
-    assert nearby_ids == {"npc_qinghe", "npc_shibo"}
+    assert nearby_ids == {"npc_zhaotu"}
 
 
 def test_repository_roundtrip_for_player_relation_dialogue_event(tmp_path: Path) -> None:
@@ -117,12 +117,12 @@ def test_narrator_prompt_sanitize_and_stub_boundary() -> None:
     assert sanitize("你的修为提升了，我移动到村口") == FALLBACK_REPLY
     assert sanitize('{"move": [1, 2]}') == FALLBACK_REPLY
     assert sanitize("丹炉还有三刻开炉。") == "丹炉还有三刻开炉。"
-    assert len(sanitize("长" * 200)) == 80
+    assert len(sanitize("长" * 200)) == 120
 
     reply = StubNarrator().reply(npc, "丹炉还要多久？", relation_value=55)
     assert reply != FALLBACK_REPLY
     assert "守着丹炉等开炉" in reply
-    assert len(reply) <= 80
+    assert len(reply) <= 120
 
     assert isinstance(get_narrator("stub"), StubNarrator)
     with pytest.raises(ValueError):
@@ -142,11 +142,11 @@ def test_xiuxian_api_routes_and_module_isolation(tmp_path: Path) -> None:
         assert health.status_code == 200
         body = health.json()
         assert body["module"] == "xiuxian"
-        assert body["npc_count"] == 3
+        assert body["npc_count"] == 5
 
         npcs = client.get("/api/xiuxian/npcs")
         assert npcs.status_code == 200
-        assert len(npcs.json()) == 3
+        assert len(npcs.json()) == 5
         assert npcs.json()[0]["current_goal"]
     finally:
         app.dependency_overrides.clear()

@@ -37,34 +37,36 @@ def test_discovery_none_then_met_then_observed(repository: SqliteXiuxianReposito
     inspect = InspectService(repository)
 
     assert _discovery(player_service) == {
-        "npc_liuniang": "none",
-        "npc_qinghe": "none",
+        "npc_suwan": "none",
+        "npc_zhaotu": "none",
         "npc_shibo": "none",
+        "npc_zhaoda": "none",
+        "npc_zhaoer": "none",
     }
 
-    result = talk.talk("player_default", "npc_liuniang", "你好")
+    result = talk.talk("player_default", "npc_suwan", "你好")
     assert result is not None
-    assert _discovery(player_service)["npc_liuniang"] == "met"
-    assert _discovery(player_service)["npc_qinghe"] == "none"
+    assert _discovery(player_service)["npc_suwan"] == "met"
+    assert _discovery(player_service)["npc_zhaotu"] == "none"
 
-    detail = inspect.inspect("player_default", "npc_liuniang")
+    detail = inspect.inspect("player_default", "npc_suwan")
     assert detail is not None
     assert detail.observed is True
     assert detail.appearance["gender"] == "女"
-    assert "靛蓝围裙" in detail.appearance["attire"]
-    assert "面相和善" in detail.appearance["features"]
+    assert "素色布裙" in detail.appearance["attire"]
+    assert "脸色发白" in detail.appearance["features"]
     joined = "".join(detail.lines)
-    assert "她看起来是位女子，穿着靛蓝围裙" in joined
-    assert _discovery(player_service)["npc_liuniang"] == "observed"
-    assert _discovery(player_service)["npc_qinghe"] == "none"
+    assert "她看起来是位女子，穿着素色布裙" in joined
+    assert _discovery(player_service)["npc_suwan"] == "observed"
+    assert _discovery(player_service)["npc_zhaotu"] == "none"
 
     # 已观察后再交谈不会回退
-    assert talk.talk("player_default", "npc_liuniang", "你在忙什么") is not None
-    assert _discovery(player_service)["npc_liuniang"] == "observed"
+    assert talk.talk("player_default", "npc_suwan", "你在忙什么") is not None
+    assert _discovery(player_service)["npc_suwan"] == "observed"
     # 重复观察幂等
-    again = inspect.inspect("player_default", "npc_liuniang")
+    again = inspect.inspect("player_default", "npc_suwan")
     assert again is not None and again.appearance == detail.appearance
-    assert _discovery(player_service)["npc_liuniang"] == "observed"
+    assert _discovery(player_service)["npc_suwan"] == "observed"
 
 
 def test_observation_first_unlocks_observed_directly(
@@ -82,23 +84,23 @@ def test_discovery_is_isolated_per_player(repository: SqliteXiuxianRepository) -
     repository.save_player(Player(id="player_b", name="乙修士"))
     talk = TalkService(repository, StubNarrator())
     inspect = InspectService(repository)
-    assert talk.talk("player_default", "npc_qinghe", "你好") is not None
-    assert inspect.inspect("player_default", "npc_qinghe") is not None
+    assert talk.talk("player_default", "npc_suwan", "你好") is not None
+    assert inspect.inspect("player_default", "npc_suwan") is not None
 
     player_service = PlayerService(repository)
-    assert _discovery(player_service, "player_default")["npc_qinghe"] == "observed"
-    assert _discovery(player_service, "player_b")["npc_qinghe"] == "none"
+    assert _discovery(player_service, "player_default")["npc_suwan"] == "observed"
+    assert _discovery(player_service, "player_b")["npc_suwan"] == "none"
 
 
 def test_inspect_dead_npc_keeps_appearance(repository: SqliteXiuxianRepository) -> None:
-    npc = repository.get_npc("npc_qinghe")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     npc.status = "dead"
     repository.save_npc(npc)
-    detail = InspectService(repository).inspect("player_default", "npc_qinghe")
+    detail = InspectService(repository).inspect("player_default", "npc_suwan")
     assert detail is not None
     assert detail.status_label == "已经故去"
-    assert detail.appearance["attire"].startswith("洗得发白的青色布衣")
+    assert detail.appearance["attire"].startswith("素色布裙")
     assert "已经故去" in detail.lines[0]
 
 
@@ -114,12 +116,14 @@ def test_player_and_inspect_api_contract(repository: SqliteXiuxianRepository) ->
             for npc in client.get("/api/player/player_default").json()["nearby_npcs"]
         }
         assert nearby == {
-            "npc_liuniang": "none",
-            "npc_qinghe": "none",
+            "npc_suwan": "none",
+            "npc_zhaotu": "none",
             "npc_shibo": "none",
+            "npc_zhaoda": "none",
+            "npc_zhaoer": "none",
         }
 
-        response = client.get("/api/inspect/player_default/npc_liuniang")
+        response = client.get("/api/inspect/player_default/npc_suwan")
         assert response.status_code == 200
         body = response.json()
         assert body["observed"] is True
@@ -131,6 +135,6 @@ def test_player_and_inspect_api_contract(repository: SqliteXiuxianRepository) ->
             npc["id"]: npc["discovery"]
             for npc in client.get("/api/player/player_default").json()["nearby_npcs"]
         }
-        assert after["npc_liuniang"] == "observed"
+        assert after["npc_suwan"] == "observed"
     finally:
         app.dependency_overrides.clear()

@@ -37,7 +37,7 @@ def test_projection_reports_cultivation(tmp_path: Path) -> None:
     projection = _projection(repo).project("player_default")
     assert projection is not None
     assert projection.cultivation is not None
-    assert projection.cultivation.cultivation == 17
+    assert projection.cultivation.cultivation == 16
     assert projection.cultivation.next_realm == "炼气二层"
     assert projection.possession_state == "native"
     assert projection.combat is None
@@ -46,29 +46,29 @@ def test_projection_reports_cultivation(tmp_path: Path) -> None:
 
 def test_projection_reports_active_combat(tmp_path: Path) -> None:
     repo = _repository(tmp_path)
-    CombatService(repo).start("player_default", "npc_qinghe", seed=42)
+    CombatService(repo).start("player_default", "npc_suwan", seed=42)
 
     projection = _projection(repo).project("player_default")
     assert projection is not None
     assert projection.combat is not None
     assert projection.combat.status == "active"
-    assert projection.combat.npc_id == "npc_qinghe"
+    assert projection.combat.npc_id == "npc_suwan"
 
 
 def test_projection_reports_possession_state(tmp_path: Path) -> None:
     repo = _repository(tmp_path)
     repo.set_state("tick_seq", "10")
     combat = CombatService(repo)
-    combat.start("player_default", "npc_qinghe", seed=42)
+    combat.start("player_default", "npc_zhaoda", seed=42)
     for _ in range(40):
         view = combat.act("player_default", "attack")
         if view is not None and view["finished"]:
             break
 
-    PossessionService(repo).enter("player_default", "npc_qinghe", seed=5)
+    PossessionService(repo).enter("player_default", "npc_zhaoda", seed=5)
 
     projection = _projection(repo).project("player_default")
     assert projection is not None
     assert projection.possession_state == "takeover"
     assert projection.possession is not None
-    assert projection.possession.npc_id == "npc_qinghe"
+    assert projection.possession.npc_id == "npc_zhaoda"

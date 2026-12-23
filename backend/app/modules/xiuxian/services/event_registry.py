@@ -137,6 +137,61 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "魂穿结束并回归原生状态",
         "scope": "private",
     },
+    "story_action": {
+        "version": 1,
+        "description": "V3 剧情规则行动与结算摘要",
+        "scope": "private",
+    },
+    "zhaotu_escalate": {
+        "version": 1,
+        "description": "赵屠讨债阶段升级或离线占屋",
+        "scope": "public",
+    },
+    "zhaotu_warning": {
+        "version": 1,
+        "description": "赵屠耐心即将耗尽的提前警告",
+        "scope": "public",
+    },
+    "suwan_state": {
+        "version": 1,
+        "description": "苏晚变量或计划发生变化",
+        "scope": "public",
+    },
+    "suwan_strike": {
+        "version": 1,
+        "description": "苏晚假意顺从或下毒行刺结果",
+        "scope": "public",
+    },
+    "shibo_stance": {
+        "version": 1,
+        "description": "石伯立场变化/作证/报信",
+        "scope": "public",
+    },
+    "face_slap": {
+        "version": 1,
+        "description": "V3 分层打脸事件（tier 1/2/3）与见证者乘数",
+        "scope": "public",
+    },
+    "thug_event": {
+        "version": 1,
+        "description": "赵大赵二被收买/挑拨等程序层事件",
+        "scope": "public",
+    },
+    "soul_echo": {
+        "version": 1,
+        "description": "残魂协作记忆闪回与同步提升",
+        "scope": "private",
+    },
+    "soul_backlash": {
+        "version": 1,
+        "description": "残魂反扑：强制台词、扣血与警觉",
+        "scope": "private",
+    },
+    "story_ending": {
+        "version": 1,
+        "description": "V3 剧情结局达成",
+        "scope": "private",
+    },
 }
 
 

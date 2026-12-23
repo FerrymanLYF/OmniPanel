@@ -56,8 +56,8 @@ def test_player_seed_is_idempotent(repository: SqliteXiuxianRepository) -> None:
 
     player = repository.get_player("player_default")
     assert player is not None
-    assert (player.name, player.x, player.y) == ("林越", 1, 1)
-    assert len(repository.list_npcs()) == 3
+    assert (player.name, player.x, player.y) == ("陈平", 1, 1)
+    assert len(repository.list_npcs()) == 5
 
 
 def test_player_seed_does_not_overwrite_moved_player(
@@ -102,9 +102,11 @@ def test_nearby_npcs_mark_shop(repository: SqliteXiuxianRepository) -> None:
     body = client.get("/api/player/player_default").json()
     shops = {npc["id"]: npc["has_shop"] for npc in body["nearby_npcs"]}
     assert shops == {
-        "npc_liuniang": True,
-        "npc_qinghe": True,
+        "npc_suwan": False,
+        "npc_zhaotu": False,
         "npc_shibo": False,
+        "npc_zhaoda": False,
+        "npc_zhaoer": False,
     }
 
 
@@ -159,7 +161,7 @@ def test_panel_projection_matches_player_state(
     assert body["realm"] == player["realm"]
     assert body["stats"] == player["stats"]
     assert body["task_progress"] == player["task_progress"]
-    assert len(body["relations"]) == 3
+    assert len(body["relations"]) == 5
     for relation in body["relations"]:
         assert {"npc_id", "value", "attitude"} == set(relation)
         assert 0 <= relation["value"] <= 100

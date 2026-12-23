@@ -29,7 +29,7 @@ def repository(tmp_path: Path) -> SqliteXiuxianRepository:
 
 def _talk(repo: SqliteXiuxianRepository, player_id: str, message: str):
     return TalkService(repo, StubNarrator()).talk(
-        player_id, "npc_qinghe", message
+        player_id, "npc_suwan", message
     )
 
 
@@ -40,7 +40,7 @@ def test_memory_keeps_recent_turns_in_order(
     _talk(repository, "player_default", "我可以帮你添柴")
 
     lines = build_memory_lines(
-        repository, "player_default", "npc_qinghe", "青禾"
+        repository, "player_default", "npc_suwan", "苏晚"
     )
     assert len(lines) == 2
     assert "丹炉还要多久？" in lines[0]
@@ -56,15 +56,15 @@ def test_memory_is_isolated_between_players(
     _talk(repository, "player_default", "甲玩家的悄悄话")
     _talk(repository, "player_b", "乙玩家的问候")
 
-    lines_a = build_memory_lines(repository, "player_default", "npc_qinghe", "青禾")
-    lines_b = build_memory_lines(repository, "player_b", "npc_qinghe", "青禾")
+    lines_a = build_memory_lines(repository, "player_default", "npc_suwan", "苏晚")
+    lines_b = build_memory_lines(repository, "player_b", "npc_suwan", "苏晚")
 
     assert any("甲玩家的悄悄话" in line for line in lines_a)
     assert all("乙玩家的问候" not in line for line in lines_a)
     assert any("乙玩家的问候" in line for line in lines_b)
     assert all("甲玩家的悄悄话" not in line for line in lines_b)
 
-    npc = repository.get_npc("npc_qinghe")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     assert set(npc.last_dialogue) == {"player_default", "player_b"}
 
@@ -76,14 +76,14 @@ def test_memory_trimming_does_not_raise(
         repository.add_dialogue(
             Dialogue(
                 player_id="player_default",
-                npc_id="npc_qinghe",
+                npc_id="npc_suwan",
                 player_msg=f"第{index}轮很长的问题" + "问" * 120,
                 npc_reply="答" * 160,
             )
         )
 
     lines = build_memory_lines(
-        repository, "player_default", "npc_qinghe", "青禾"
+        repository, "player_default", "npc_suwan", "苏晚"
     )
 
     assert lines
@@ -100,7 +100,7 @@ def test_talk_returns_and_persists_memory_summary(
     assert result.memory_summary.startswith("玩家「谢谢你的帮助」")
     assert len(result.memory_summary) <= 60
 
-    npc = repository.get_npc("npc_qinghe")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     assert npc.last_dialogue["player_default"] == result.memory_summary
 

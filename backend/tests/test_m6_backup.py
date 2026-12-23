@@ -56,7 +56,7 @@ def test_backup_then_restore_rolls_world_back(tmp_path: Path) -> None:
     player = restored.get_player("player_default")
     assert player is not None and (player.x, player.y) == (1, 1)
     assert restored.list_events() == []
-    assert len(restored.list_npcs()) == 3
+    assert len(restored.list_npcs()) == 5
 
 
 def test_restore_requires_force(tmp_path: Path) -> None:

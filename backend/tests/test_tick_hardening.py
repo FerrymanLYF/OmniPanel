@@ -39,28 +39,30 @@ def test_tick_seq_is_monotonic_without_duplicates(
     for _ in range(20):
         produced.extend(service.run_tick())
 
-    assert len(produced) == 60  # 20 轮 × 3 位 NPC
+    assert len(produced) == 100  # 20 轮 × 5 位 NPC
     seqs = [event.payload["tick_seq"] for event in produced]
     assert seqs == sorted(seqs)
     assert set(seqs) == set(range(1, 21))
-    assert all(seqs.count(seq) == 3 for seq in set(seqs))
+    assert all(seqs.count(seq) == 5 for seq in set(seqs))
 
     stored = repository.list_events(since=0)
-    assert len(stored) == 60
+    assert len(stored) == 100
     assert [event.id for event in stored] == sorted(event.id for event in stored)
 
 
 def test_single_npc_failure_does_not_break_tick(tmp_path: Path) -> None:
     repo = _FailingNpcRepository(tmp_path / "world.db")
     NpcService(repo).ensure_seed()
-    repo.fail_npc_id = "npc_qinghe"
+    repo.fail_npc_id = "npc_suwan"
 
     events = TickService(repo).run_tick()
 
-    assert len(events) == 2  # 青禾失败被跳过，其余两位 NPC 正常产出事件
+    assert len(events) == 4  # 苏晚失败被跳过，其余四位 NPC 正常产出事件
     assert {event.payload["npc_id"] for event in events} == {
+        "npc_zhaotu",
         "npc_shibo",
-        "npc_liuniang",
+        "npc_zhaoda",
+        "npc_zhaoer",
     }
     assert SchedulerState(repo).current_tick() == 1
 
@@ -82,4 +84,4 @@ def test_tick_state_survives_repository_restart(tmp_path: Path) -> None:
 
     restarted = SqliteXiuxianRepository(db_path)
     assert SchedulerState(restarted).current_tick() == 2
-    assert len(restarted.list_events(since=0)) == 6
+    assert len(restarted.list_events(since=0)) == 10

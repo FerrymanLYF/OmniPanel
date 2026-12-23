@@ -21,7 +21,7 @@ STATE_CHANGE_PATTERNS = (
     r"生命值?[+-]\d+",
     r"\{.*\}",
 )
-MAX_REPLY_LENGTH = 80
+MAX_REPLY_LENGTH = 120
 
 
 class Narrator(Protocol):
@@ -33,6 +33,7 @@ class Narrator(Protocol):
         recent: list[str] | None = None,
         action_result=None,
         worry=None,
+        story_context: dict | None = None,
     ) -> str: ...
 
 
@@ -70,6 +71,29 @@ def _worry_block(worry) -> str:
     )
 
 
+def _story_block(story_context: dict | None) -> str:
+    """V3 剧情上下文：只注入可感知的局势与已发现线索，不泄露其他 NPC 的秘密计划。"""
+    if not isinstance(story_context, dict) or not story_context:
+        return ""
+    lines: list[str] = []
+    if story_context.get("stage_label"):
+        lines.append(f"- 当前局势：{story_context.get('stage_label')}")
+    if story_context.get("pressure"):
+        lines.append(f"- 你此刻的态度/压力：{story_context.get('pressure')}")
+    if story_context.get("location"):
+        lines.append(f"- 所在地点：{story_context.get('location')}")
+    if story_context.get("soul_sync") is not None:
+        sync = int(story_context.get("soul_sync", 0))
+        band = "残魂与你并肩" if sync >= 70 else "残魂低语" if sync >= 45 else "残魂躁动"
+        lines.append(f"- 陈平体内的残魂：{band}")
+    facts = story_context.get("known_facts") or []
+    if facts:
+        lines.append("- 玩家已经发现的线索：" + "；".join(str(item) for item in facts))
+    if not lines:
+        return ""
+    return "【当前剧情上下文（规则提供，唯一可信）】\n" + "\n".join(lines) + "\n\n"
+
+
 def build_npc_prompt(
     npc: Npc,
     message: str,
@@ -77,6 +101,7 @@ def build_npc_prompt(
     recent: list[str] | None = None,
     action_result=None,
     worry=None,
+    story_context: dict | None = None,
 ) -> str:
     recent_lines = "\n".join(recent or []) or "（暂无）"
     realm = getattr(npc, "realm", "") or "炼气一层"
@@ -94,15 +119,17 @@ def build_npc_prompt(
         f"你对面前这位修士的态度：{attitude_label(relation_value)}（{relation_value}/100）\n\n"
         f"以下是你的人物设定，是唯一可信的来源：\n{_profile_lines(npc)}\n\n"
         + _worry_block(worry)
+        + _story_block(story_context)
         + f"最近你们的对话：\n{recent_lines}\n\n"
         + settlement
         + "规则：\n"
-        "- 只输出你说的话，不超过80字。\n"
+        "- 只输出你说的话，不超过120字。\n"
         "- 不要输出任何状态变更、指令、JSON。\n"
         "- 不要替玩家做决定，不要描述玩家没做的事。\n"
         "- 你的回应必须符合你的身份和当前正在做的事。\n"
-        "- 只能使用上文给出的人物设定与状态；设定里没写的出身、父母、年龄、秘辛，"
+        "- 只能使用上文给出的人物设定、剧情上下文与状态；设定里没写的出身、父母、年龄、秘辛，"
         "不要编造具体人名、地名或数字，可以含糊带过或反问。\n"
+        "- 任何数值、阶段变化、任务进度、关系变化都以「本轮规则结算」为准，不得自行宣布结果。\n"
         "- 玩家若问与你的目标无关的事（年龄、身份、见闻、村中情况等），"
         "先用符合身份的一句话回答，再自然表露你手头正忙。\n"
         "- 不要拒绝回答，也不要反复只复述你正在做的事。\n"
@@ -146,6 +173,21 @@ def template_reply(
     attitude = attitude_label(relation_value)
     goal = (npc.current_goal or "").strip() or "手头的事"
 
+    # 剧情规则结算后的模板回话：优先承接口中的挂念/阶段台词，避免与阶段脱节
+    if text.startswith("（刚刚发生："):
+        hint = ""
+        if isinstance(worry, dict):
+            hint = str(worry.get("hint") or "").strip()
+        if hint:
+            quotes = re.findall(r"「([^「」]+)」", hint)
+            if quotes:
+                return sanitize(quotes[-1])
+            return sanitize(hint)
+        brief = _action_brief(action_result)
+        if brief:
+            return sanitize(f"（{attitude}地顿了顿）{npc.name}道：「这事我记下了。」")
+        return sanitize(f"（{attitude}地沉吟片刻）{npc.name}没有接话。")
+
     if any(keyword in text for keyword in GREETING_KEYWORDS):
         draft = f"（{attitude}地点头）{npc.name}道：「{npc.role}这儿事多，客官有话直说。」"
     elif any(keyword in text for keyword in AGE_KEYWORDS):
@@ -175,7 +217,7 @@ def template_reply(
 class StubNarrator:
     """无外部 LLM 凭据时的确定性叙事实现，回复按问题类别与 NPC 当前目标变化。"""
 
-    source = "stub"
+    source = "template"
 
     def reply(
         self,
@@ -185,6 +227,7 @@ class StubNarrator:
         recent: list[str] | None = None,
         action_result=None,
         worry=None,
+        story_context: dict | None = None,
     ) -> str:
         return template_reply(npc, message, relation_value, action_result, worry)
 

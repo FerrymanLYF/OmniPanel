@@ -51,25 +51,12 @@ def _shop_stock(view: dict, item_id: str) -> int:
     raise AssertionError(f"商店没有 {item_id}")
 
 
-def test_shop_stock_is_shared_between_players(tmp_path: Path) -> None:
+def test_v3_shops_are_empty_and_do_not_seed_stock(tmp_path: Path) -> None:
     repository, events, inventory = _setup(tmp_path)
     trade = TradeService(repository, inventory, events)
-    trade.sync_content()
-    second = _second(repository)
-
-    before = _shop_stock(trade.shop_view("npc_liuniang"), "item_heal_pill")
-    trade.trade("player_default", "npc_liuniang", "item_heal_pill", 1, "buy")
-
-    # 玩家 B 打开同一家店，看到的是扣减后的同一库存
-    after_second = _shop_stock(trade.shop_view("npc_liuniang"), "item_heal_pill")
-    assert after_second == before - 1
-
-    trade.trade(second, "npc_liuniang", "item_heal_pill", 1, "buy")
-    assert _shop_stock(trade.shop_view("npc_liuniang"), "item_heal_pill") == before - 2
-
-    # 库存是共享世界状态，背包仍是各自私有
-    assert repository.get_inventory_entry("player_default", "item_heal_pill").quantity == 3
-    assert repository.get_inventory_entry(second, "item_heal_pill").quantity == 3
+    assert trade.sync_content() == 0
+    assert repository.list_shop_stock("npc_suwan") == []
+    assert trade.shop_view("npc_suwan")["items"] == []
 
 
 def test_dead_npc_state_is_shared_between_players(tmp_path: Path) -> None:
@@ -77,31 +64,31 @@ def test_dead_npc_state_is_shared_between_players(tmp_path: Path) -> None:
     second = _second(repository)
 
     combat = CombatService(repository, events)
-    combat.start("player_default", "npc_qinghe", seed=42)
+    combat.start("player_default", "npc_suwan", seed=42)
     for _ in range(40):
         view = combat.act("player_default", "attack")
         if view is not None and view["finished"]:
             break
 
-    npc = repository.get_npc("npc_qinghe")
+    npc = repository.get_npc("npc_suwan")
     assert npc is not None
     assert npc.status == "dead"
 
     # 玩家 B 看到同一死亡结果：死亡池可见，且无法再与此 NPC 开战
     pool = DeathService(repository).pool()
-    assert "npc_qinghe" in {entry["npc_id"] for entry in pool["npcs"]}
+    assert "npc_suwan" in {entry["npc_id"] for entry in pool["npcs"]}
 
     with pytest.raises(CombatError):
-        combat.start(second, "npc_qinghe", seed=7)
+        combat.start(second, "npc_suwan", seed=7)
 
     # 已故 NPC 也不再对话、不再交易：共享死亡状态对所有玩家生效
     with pytest.raises(TalkError):
         TalkService(repository, StubNarrator(), events).talk(
-            second, "npc_qinghe", "在吗"
+            second, "npc_suwan", "在吗"
         )
     with pytest.raises(TradeError):
         TradeService(repository, inventory, events).trade(
-            second, "npc_qinghe", "item_heal_pill", 1, "buy"
+            second, "npc_suwan", "item_heal_pill", 1, "buy"
         )
 
 

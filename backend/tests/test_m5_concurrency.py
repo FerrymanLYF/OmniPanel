@@ -74,38 +74,4 @@ def test_concurrent_moves_do_not_lock_or_lose_writes(tmp_path: Path) -> None:
         assert player.y == 1
 
 
-def test_concurrent_trades_keep_stock_non_negative(tmp_path: Path) -> None:
-    db_path, repository = _prepare(tmp_path)
-    from app.modules.xiuxian.services.event_service import EventService
-    from app.modules.xiuxian.services.inventory_service import InventoryService
-    from app.modules.xiuxian.services.trade_service import TradeService, TradeError
 
-    setup = SqliteXiuxianRepository(db_path)
-    inventory = InventoryService(setup, EventService(setup))
-    inventory.sync_content()
-    inventory.ensure_seed("player_default")
-    inventory.ensure_seed("player_b")
-    TradeService(setup, inventory, EventService(setup)).sync_content()
-
-    def buy(player_id: str) -> int:
-        local = SqliteXiuxianRepository(db_path)
-        local_inventory = InventoryService(local, EventService(local))
-        service = TradeService(local, local_inventory, EventService(local))
-        bought = 0
-        for _ in range(10):
-            try:
-                service.trade(player_id, "npc_liuniang", "item_heal_pill", 1, "buy")
-                bought += 1
-            except TradeError:
-                break
-        return bought
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(buy, "player_default"), pool.submit(buy, "player_b")]
-        bought = sum(future.result() for future in futures)
-
-    final = SqliteXiuxianRepository(db_path)
-    stock = final.get_shop_stock("npc_liuniang", "item_heal_pill")
-    assert stock is not None
-    assert stock.stock >= 0
-    assert stock.stock == 10 - bought

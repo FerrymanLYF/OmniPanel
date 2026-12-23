@@ -1,0 +1,98 @@
+{
+  "scenario_version": "v3",
+  "opening": [
+    { "id": "op_1", "kind": "narration", "text": "剧痛把你从黑暗里拽回来，后脑还压着半干的血。" },
+    { "id": "op_2", "kind": "speaker", "speaker": "苏晚", "text": "你……你刚才明明没气了……" },
+    { "id": "op_3", "kind": "speaker", "speaker": "赵屠", "text": "死透了没有？死透了老子明天来收房收地，人我先带走。" },
+    { "id": "op_4", "kind": "memory", "text": "踹门声、争辩声、后脑撞上桌角——最后是苏晚被拽开的手。" }
+  ],
+  "locations": [
+    { "id": "home", "name": "破旧土屋", "description": "土屋里弥漫着血腥味，门外传来杂乱的脚步声。", "witness_weight": 0.3 },
+    { "id": "village_entrance", "name": "村口", "description": "老槐树下，石伯按着旧柴刀守在村口。", "witness_weight": 1.5 },
+    { "id": "butcher_shop", "name": "赵屠肉铺", "description": "肉铺案板油光发亮，赵大赵二在门口晃悠。", "witness_weight": 1.5 }
+  ],
+  "facts": [
+    { "key": "deed_location", "label": "地契藏在灶台暗格", "sources": ["search_house:stove", "soul_echo"] },
+    { "key": "hidden_savings", "label": "屋里藏着一小袋碎银", "sources": ["search_house:trunk", "soul_echo"] },
+    { "key": "zhaotu_rib_wound", "label": "赵屠左肋有旧伤", "sources": ["observe:npc_zhaotu", "soul_echo"] },
+    { "key": "suwan_blade", "label": "苏晚袖中藏着剪药短刃", "sources": ["observe:npc_suwan", "soul_echo"] },
+    { "key": "shibo_debt", "label": "石伯欠陈平父亲一条命", "sources": ["show_memory:npc_shibo", "soul_echo"] }
+  ],
+  "zhaotu": {
+    "initial": {
+      "stage": "debt_collection",
+      "aggression": 55,
+      "patience": 3,
+      "suspicion_of_player": 10,
+      "debt_total": 30,
+      "debt_remaining": 30,
+      "violence_ticks": 0
+    },
+    "stages": ["debt_collection", "humiliate_and_test", "degrade_and_take", "violent_force", "vendetta", "dead_or_retreat"],
+    "stage_labels": {
+      "debt_collection": "上门要钱要地",
+      "humiliate_and_test": "收了钱仍不收手，要苏晚陪夜抵利息",
+      "degrade_and_take": "得寸进尺，要苏晚再陪三天并当面羞辱",
+      "violent_force": "撕破脸，准备动粗抢人",
+      "vendetta": "挂了彩，转为报复",
+      "dead_or_retreat": "已死或被迫退走"
+    },
+    "stage_lines": {
+      "debt_collection": "赵屠一脚踹在门框上：「陈平，欠我的三十灵石，今天连本带利，钱还是地？」",
+      "humiliate_and_test": "赵屠把欠条拍在桌上，眼珠却在苏晚身上打转：「钱是收了，利息还没算——让晚娘陪我喝一夜。」",
+      "degrade_and_take": "赵屠咧嘴一笑：「一夜不够，再陪三天。陈平，你就在旁边看着，敢吭一声试试。」",
+      "violent_force": "赵屠把刀抽出来半寸：「敬酒不吃吃罚酒，今天人我带走，屋子明天推平！」",
+      "vendetta": "赵屠捂着伤处退开半步，眼里全是狠意：「行，陈平，你给老子等着。」",
+      "dead_or_retreat": "赵屠退走了。"
+    },
+    "yield_escalation": {
+      "debt_collection": ["humiliate_and_test", 10, 15],
+      "humiliate_and_test": ["degrade_and_take", 15, 15],
+      "degrade_and_take": ["violent_force", 15, 20]
+    }
+  },
+  "suwan": {
+    "initial": { "trust": 60, "fear": 70, "suspicion": 20, "resolve": 40, "plan": "none", "plan_ticks": 0 },
+    "plan_lines": {
+      "none": "苏晚死死挡在你身前，手在发抖。",
+      "hide_scissors": "苏晚把手悄悄收进袖口，指尖碰到了那柄剪药短刃。",
+      "poison": "苏晚垂着眼，把一小包毒草粉藏进袖袋里。",
+      "feign_obey": "苏晚咬着唇，低声应了句，眼神却冷得吓人。",
+      "flee_with_player": "苏晚攥紧你的衣角，等着一起脱身。",
+      "self_sacrifice": "苏晚悄悄把你往后推了推，像是做了最坏的打算。"
+    }
+  },
+  "shibo": {
+    "initial": { "stance": "neutral", "patrol_alert": false },
+    "stance_labels": {
+      "neutral": "中立",
+      "sympathy": "同情",
+      "fear": "畏惧",
+      "persuaded": "被说服",
+      "hostile": "敌对"
+    }
+  },
+  "thugs": {
+    "npc_zhaoda": { "loyalty": 60, "greed": 50, "bribed": false },
+    "npc_zhaoer": { "loyalty": 55, "greed": 55, "bribed": false }
+  },
+  "soul": {
+    "initial_sync": 35,
+    "initial_hostility": 0,
+    "flash_thresholds": [40, 55, 70],
+    "sync_buff_threshold": 70,
+    "backlash_hp": 10,
+    "deviation_threshold": 60,
+    "flash_priority": ["zhaotu_rib_wound", "deed_location", "shibo_debt", "suwan_blade"]
+  },
+  "witness": { "public_multiplier": 1.5, "private_multiplier": 0.3, "opinion_start": 40 },
+  "offline": { "violent_force_capture_ticks": 4, "plan_ticks_for_strike": 2 },
+  "endings": {
+    "escape_alone": { "title": "独自离村", "summary": "你带着路引消失在夜色里。身后的事，你再也管不着了。" },
+    "escape_with_suwan": { "title": "携妻离村", "summary": "你带着苏晚和路引，连夜出了新手村。" },
+    "zhaotu_defeated": { "title": "扳倒赵屠", "summary": "赵屠倒下了，村里人第一次看见恶霸也会怕。" },
+    "possess_zhaotu": { "title": "夺舍恶霸", "summary": "你接管了赵屠的躯体，修为与势力到手，可四周的目光都变了味。" },
+    "ruin": { "title": "家破人亡", "summary": "你交出了最后一点东西，屋子、人和念想都散了。" },
+    "dead": { "title": "身死道消", "summary": "你倒在了血泊里，新手村的故事到此为止。" }
+  }
+}

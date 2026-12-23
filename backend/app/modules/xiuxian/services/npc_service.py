@@ -18,18 +18,35 @@ class NpcService:
         self.repository = repository
 
     def ensure_seed(self) -> None:
-        """幂等种子：NPC 表为空时写入配置 NPC，玩家不存在时写入配置玩家。"""
+        """幂等种子：写入配置 NPC/玩家，并清理不在当前剧情内容中的旧 NPC。"""
         self.ensure_player_seed()
-        if self.repository.list_npcs():
-            return
         for entry in load_npcs():
-            self.repository.save_npc(Npc(**entry))
+            existing = self.repository.get_npc(entry["id"])
+            if existing is None:
+                self.repository.save_npc(Npc(**entry))
+        self.sync_cast()
+
+    def sync_cast(self) -> int:
+        """删除不在当前内容配置中的旧 NPC（连带关系/对话/挂念/观察记录），返回清理数量。"""
+        valid_ids = {entry["id"] for entry in load_npcs()}
+        removed = 0
+        for npc in self.repository.list_npcs():
+            if npc.id not in valid_ids:
+                self.repository.delete_npc_cascade(npc.id)
+                removed += 1
+        return removed
 
     def ensure_player_seed(self) -> None:
         """幂等玩家种子：仅当玩家不存在时写入配置玩家，不覆盖已有玩家。"""
         seed = Player(**load_player())
         if self.repository.get_player(seed.id) is None:
             self.repository.save_player(seed)
+        else:
+            # V3 内容迁移：默认主角同步为陈平的身份与体弱初始状态（保留进度字段）
+            existing = self.repository.get_player(seed.id)
+            if existing is not None and existing.name != seed.name:
+                existing.name = seed.name
+                self.repository.save_player(existing)
 
     def sync_stats(self) -> int:
         """把内容里的生命/战斗属性与静态设定同步到已存在 NPC。

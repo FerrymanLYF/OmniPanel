@@ -42,7 +42,7 @@ def test_create_player_uses_content_template(
     assert summary.name == "散修2"
     assert (summary.x, summary.y) == (1, 1)
     assert summary.realm == "炼气一层"
-    assert summary.hp == 100 and summary.max_hp == 100
+    assert summary.hp == 60 and summary.max_hp == 100
 
     created = repository.get_player(summary.id)
     assert created is not None
@@ -62,10 +62,10 @@ def test_players_are_isolated(repository: SqliteXiuxianRepository) -> None:
     talk = TalkService(repository, StubNarrator(), events)
     moves = MoveService(repository, events)
 
-    talk.talk(second.id, "npc_qinghe", "多谢指点")
+    talk.talk(second.id, "npc_suwan", "多谢指点")
 
-    first_relation = repository.get_relation("player_default", "npc_qinghe")
-    second_relation = repository.get_relation(second.id, "npc_qinghe")
+    first_relation = repository.get_relation("player_default", "npc_suwan")
+    second_relation = repository.get_relation(second.id, "npc_suwan")
     assert second_relation.value > 50
     assert first_relation.value == 50
 
@@ -75,11 +75,7 @@ def test_players_are_isolated(repository: SqliteXiuxianRepository) -> None:
     assert first is not None and (first.x, first.y) == (1, 1)
 
     items = repository.list_inventory(second.id)
-    assert {entry.item_id for entry in items} == {
-        "item_heal_pill",
-        "item_spirit_herb",
-        "item_jade_token",
-    }
+    assert items == []
 
 
 def test_players_api_contract(repository: SqliteXiuxianRepository) -> None:
@@ -119,7 +115,7 @@ def test_players_api_contract(repository: SqliteXiuxianRepository) -> None:
 
     inventory = client.get(f"/api/inventory/{body['id']}")
     assert inventory.status_code == 200
-    assert len(inventory.json()["items"]) == 3
+    assert inventory.json()["items"] == []
 
     duplicate = client.post("/api/players", json={"name": "阿青"})
     assert duplicate.status_code == 400

@@ -81,7 +81,7 @@ def test_talk_does_not_repeat_relation_or_event(tmp_path: Path) -> None:
     headers = {"Idempotency-Key": KEY}
     payload = {
         "player_id": "player_default",
-        "npc_id": "npc_qinghe",
+        "npc_id": "npc_suwan",
         "message": "多谢指点",
     }
 
@@ -90,8 +90,8 @@ def test_talk_does_not_repeat_relation_or_event(tmp_path: Path) -> None:
 
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json()
-    assert len(repository.list_dialogues("player_default", "npc_qinghe")) == 1
-    relation = repository.get_relation("player_default", "npc_qinghe")
+    assert len(repository.list_dialogues("player_default", "npc_suwan")) == 1
+    relation = repository.get_relation("player_default", "npc_suwan")
     assert relation.value == 52
     talk_events = [e for e in repository.list_events() if e.type == "talk"]
     assert len(talk_events) == 1

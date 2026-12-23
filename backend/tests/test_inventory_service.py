@@ -54,11 +54,7 @@ def test_initial_inventory_seed_is_idempotent(
     service.ensure_seed()
 
     entries = {entry.item_id: entry.quantity for entry in repository.list_inventory("player_default")}
-    assert entries == {
-        "item_heal_pill": 2,
-        "item_spirit_herb": 1,
-        "item_jade_token": 1,
-    }
+    assert entries == {}
 
 
 def test_use_item_heals_and_persists(repository: SqliteXiuxianRepository) -> None:
@@ -66,10 +62,10 @@ def test_use_item_heals_and_persists(repository: SqliteXiuxianRepository) -> Non
     assert player is not None
     player.hp = 50
     repository.save_player(player)
+    service = InventoryService(repository)
+    service.grant("player_default", "item_heal_pill", 2)
 
-    result = InventoryService(repository).use(
-        "player_default", "item_heal_pill", 1
-    )
+    result = service.use("player_default", "item_heal_pill", 1)
 
     assert result is not None
     assert result["hp"] == 80
@@ -83,15 +79,16 @@ def test_use_rejects_invalid_item_and_quantity(
     repository: SqliteXiuxianRepository,
 ) -> None:
     service = InventoryService(repository)
+    service.grant("player_default", "item_heal_pill", 2)
 
     with pytest.raises(InventoryError):
-        service.use("player_default", "item_spirit_herb", 1)
+        service.use("player_default", "item_poison_herb", 1)
     with pytest.raises(InventoryError):
         service.use("player_default", "item_heal_pill", 5)
     with pytest.raises(InventoryError):
         service.use("player_default", "item_heal_pill", 0)
     with pytest.raises(InventoryError):
-        service.grant("player_default", "item_jade_token", 2)
+        service.grant("player_default", "item_land_deed", 2)
 
     assert service.use("ghost", "item_heal_pill", 1) is None
 
@@ -100,27 +97,29 @@ def test_drop_removes_entry_when_quantity_reaches_zero(
     repository: SqliteXiuxianRepository,
 ) -> None:
     service = InventoryService(repository)
+    service.grant("player_default", "item_land_deed", 1)
 
-    result = service.drop("player_default", "item_jade_token", 1)
+    result = service.drop("player_default", "item_land_deed", 1)
     assert result == {"ok": True, "remaining": 0}
-    assert repository.get_inventory_entry("player_default", "item_jade_token") is None
+    assert repository.get_inventory_entry("player_default", "item_land_deed") is None
 
     with pytest.raises(InventoryError):
-        service.drop("player_default", "item_jade_token", 1)
+        service.drop("player_default", "item_land_deed", 1)
 
 
 def test_inventory_api_contract(repository: SqliteXiuxianRepository) -> None:
+    InventoryService(repository).grant("player_default", "item_heal_pill", 2)
+    InventoryService(repository).grant("player_default", "item_poison_herb", 1)
     client = _client(repository)
 
     view = client.get("/api/inventory/player_default")
     assert view.status_code == 200
     body = view.json()
     assert body["player_id"] == "player_default"
-    assert body["hp"] == 100 and body["max_hp"] == 100
+    assert body["hp"] == 60 and body["max_hp"] == 100
     assert {item["item_id"] for item in body["items"]} == {
         "item_heal_pill",
-        "item_spirit_herb",
-        "item_jade_token",
+        "item_poison_herb",
     }
 
     assert client.get("/api/inventory/ghost").status_code == 404
@@ -134,13 +133,13 @@ def test_inventory_api_contract(repository: SqliteXiuxianRepository) -> None:
 
     invalid = client.post(
         "/api/inventory/use",
-        json={"player_id": "player_default", "item_id": "item_spirit_herb"},
+        json={"player_id": "player_default", "item_id": "item_poison_herb"},
     )
     assert invalid.status_code == 400
 
     dropped = client.post(
         "/api/inventory/drop",
-        json={"player_id": "player_default", "item_id": "item_spirit_herb", "quantity": 1},
+        json={"player_id": "player_default", "item_id": "item_poison_herb", "quantity": 1},
     )
     assert dropped.status_code == 200
     assert dropped.json()["remaining"] == 0

@@ -108,6 +108,26 @@ CREATE TABLE IF NOT EXISTS npc_observations (
     observed_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (player_id, npc_id)
 );
+CREATE TABLE IF NOT EXISTS story_players (
+    player_id TEXT PRIMARY KEY,
+    scenario_version TEXT NOT NULL DEFAULT 'v3',
+    location TEXT NOT NULL DEFAULT 'home',
+    opening_seen INTEGER NOT NULL DEFAULT 0,
+    soul_sync INTEGER NOT NULL DEFAULT 35,
+    soul_hostility INTEGER NOT NULL DEFAULT 0,
+    deviation INTEGER NOT NULL DEFAULT 0,
+    known_facts TEXT NOT NULL DEFAULT '[]',
+    flags TEXT NOT NULL DEFAULT '{}',
+    ending TEXT,
+    last_action_tick INTEGER NOT NULL DEFAULT 0,
+    last_seen_event_id INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS story_npcs (
+    npc_id TEXT PRIMARY KEY,
+    data TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -269,6 +289,12 @@ class XiuxianRepository(Protocol):
     ) -> list[Dialogue]: ...
     def mark_npc_observed(self, player_id: str, npc_id: str) -> None: ...
     def list_observed_npc_ids(self, player_id: str) -> set[str]: ...
+    def get_story_player(self, player_id: str) -> dict | None: ...
+    def save_story_player(self, player_id: str, data: dict) -> None: ...
+    def get_story_npc(self, npc_id: str) -> dict | None: ...
+    def save_story_npc(self, npc_id: str, data: dict) -> None: ...
+    def list_story_npcs(self) -> dict[str, dict]: ...
+    def delete_npc_cascade(self, npc_id: str) -> None: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
     def get_idempotent(self, key: str) -> dict | None: ...
     def save_idempotent(
@@ -758,6 +784,107 @@ class SqliteXiuxianRepository:
                 (player_id,),
             ).fetchall()
         return {row["npc_id"] for row in rows}
+
+    # ------------------------------------------------------------------ V3 剧情状态
+    def get_story_player(self, player_id: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM story_players WHERE player_id = ?", (player_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "player_id": row["player_id"],
+            "scenario_version": row["scenario_version"],
+            "location": row["location"],
+            "opening_seen": bool(row["opening_seen"]),
+            "soul_sync": row["soul_sync"],
+            "soul_hostility": row["soul_hostility"],
+            "deviation": row["deviation"],
+            "known_facts": json.loads(row["known_facts"] or "[]"),
+            "flags": json.loads(row["flags"] or "{}"),
+            "ending": row["ending"],
+            "last_action_tick": row["last_action_tick"],
+            "last_seen_event_id": row["last_seen_event_id"],
+            "updated_at": row["updated_at"],
+        }
+
+    def save_story_player(self, player_id: str, data: dict) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO story_players (
+                    player_id, scenario_version, location, opening_seen,
+                    soul_sync, soul_hostility, deviation, known_facts, flags,
+                    ending, last_action_tick, last_seen_event_id, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(player_id) DO UPDATE SET
+                    scenario_version = excluded.scenario_version,
+                    location = excluded.location,
+                    opening_seen = excluded.opening_seen,
+                    soul_sync = excluded.soul_sync,
+                    soul_hostility = excluded.soul_hostility,
+                    deviation = excluded.deviation,
+                    known_facts = excluded.known_facts,
+                    flags = excluded.flags,
+                    ending = excluded.ending,
+                    last_action_tick = excluded.last_action_tick,
+                    last_seen_event_id = excluded.last_seen_event_id,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    player_id,
+                    str(data.get("scenario_version", "v3")),
+                    str(data.get("location", "home")),
+                    1 if data.get("opening_seen") else 0,
+                    int(data.get("soul_sync", 35)),
+                    int(data.get("soul_hostility", 0)),
+                    int(data.get("deviation", 0)),
+                    json.dumps(data.get("known_facts", []), ensure_ascii=False),
+                    json.dumps(data.get("flags", {}), ensure_ascii=False),
+                    data.get("ending"),
+                    int(data.get("last_action_tick", 0)),
+                    int(data.get("last_seen_event_id", 0)),
+                    data.get("updated_at") or _now(),
+                ),
+            )
+
+    def get_story_npc(self, npc_id: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM story_npcs WHERE npc_id = ?", (npc_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["data"] or "{}")
+
+    def save_story_npc(self, npc_id: str, data: dict) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO story_npcs (npc_id, data, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(npc_id) DO UPDATE SET
+                    data = excluded.data,
+                    updated_at = excluded.updated_at
+                """,
+                (npc_id, json.dumps(data, ensure_ascii=False), _now()),
+            )
+
+    def list_story_npcs(self) -> dict[str, dict]:
+        with self._cursor() as connection:
+            rows = connection.execute("SELECT * FROM story_npcs").fetchall()
+        return {row["npc_id"]: json.loads(row["data"] or "{}") for row in rows}
+
+    def delete_npc_cascade(self, npc_id: str) -> None:
+        with self._cursor() as connection:
+            for table in ("relations", "npc_worries"):
+                connection.execute(f"DELETE FROM {table} WHERE npc_id = ?", (npc_id,))
+            connection.execute("DELETE FROM dialogues WHERE npc_id = ?", (npc_id,))
+            connection.execute("DELETE FROM npc_observations WHERE npc_id = ?", (npc_id,))
+            connection.execute("DELETE FROM story_npcs WHERE npc_id = ?", (npc_id,))
+            connection.execute("DELETE FROM npcs WHERE id = ?", (npc_id,))
 
     # ------------------------------------------------------------------ 物品与背包
     def upsert_item(self, item: Item) -> None:
