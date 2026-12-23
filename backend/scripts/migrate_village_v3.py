@@ -35,7 +35,12 @@ from scripts.backup_world import backup  # noqa: E402
 
 
 def _allowed_roots() -> list[Path]:
-    return [BACKEND_ROOT.resolve(), Path(tempfile.gettempdir()).resolve()]
+    roots = [BACKEND_ROOT.resolve(), Path(tempfile.gettempdir()).resolve()]
+    try:
+        roots.append(load_settings().data_dir.resolve())
+    except Exception:  # noqa: BLE001 - 配置损坏时退回默认允许目录
+        pass
+    return roots
 
 
 def _validate_db_path(db_path: Path) -> Path:

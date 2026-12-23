@@ -649,7 +649,17 @@ class StoryService:
         echoes = self._soul_adjust(story, SOUL_COOP_ACTIONS["protect_suwan"], "protect_suwan")
         s_plan = self._update_suwan_plan(s, self._npc_data("npc_zhaotu"), story)
         self._save_npc_data("npc_suwan", s)
-        self._emit("suwan_state", {"npc_id": "npc_suwan", "trust": s["trust"], "fear": s["fear"], "resolve": s["resolve"]}, player_id=None)
+        self._emit(
+            "suwan_state",
+            {
+                "npc_id": "npc_suwan",
+                "trust": s["trust"],
+                "fear": s["fear"],
+                "resolve": s["resolve"],
+                "text": s_plan[0] if s_plan else "你挡在苏晚身前，她攥紧的指节松了半分。",
+            },
+            player_id=None,
+        )
         text = "你撑起身子，挡在苏晚身前。她怔了一下，攥紧的指节松了半分。"
         return {
             "rule_text": text + "".join(s_plan) + "".join(echoes),
@@ -688,7 +698,17 @@ class StoryService:
             s["resolve"] = _clamp(int(s.get("resolve", 40)) + 5)
             texts.append("你低声说起只有陈平才知道的旧事，苏晚的眼泪一下涌出来，又硬生生憋了回去。")
             self._save_npc_data("npc_suwan", s)
-            self._emit("suwan_state", {"npc_id": "npc_suwan", "trust": s["trust"], "suspicion": s["suspicion"], "resolve": s["resolve"]}, player_id=None)
+            self._emit(
+                "suwan_state",
+                {
+                    "npc_id": "npc_suwan",
+                    "trust": s["trust"],
+                    "suspicion": s["suspicion"],
+                    "resolve": s["resolve"],
+                    "text": "你低声说起只有陈平才知道的旧事，苏晚的眼泪涌出来，又硬生生憋了回去。",
+                },
+                player_id=None,
+            )
         else:
             sh = self._npc_data("npc_shibo")
             if self._unlock_fact(story, "shibo_debt"):
