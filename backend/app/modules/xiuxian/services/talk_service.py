@@ -125,6 +125,7 @@ class TalkService:
                     source=result.source,
                     intent=result.intent or action,
                     action_result=action_result,
+                    scene_text=result.scene_text,
                 )
 
         # 2) 普通自由对话

@@ -196,6 +196,8 @@ class InspectDTO(BaseModel):
     story_hints: list[str] = Field(default_factory=list)
     possession_eligible: bool = False
     possession_note: str = ""
+    observation: str = ""
+    mood_label: str = ""
     lines: list[str] = Field(default_factory=list)
 
 
@@ -284,6 +286,7 @@ class StoryActionResultDTO(BaseModel):
     intent: str = ""
     relation_delta: int = 0
     llm_narrate: bool = False
+    scene_text: str = ""
     debug: dict = Field(default_factory=dict)
 
 

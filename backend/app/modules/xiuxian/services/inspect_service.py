@@ -12,7 +12,6 @@ from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepositor
 from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.llm_narrator import attitude_label
 
-PROFILE_FACT_KEYS = ("age", "origin", "background")
 APPEARANCE_KEYS = ("gender", "attire", "features")
 
 
@@ -63,36 +62,28 @@ class InspectService:
         worry = None
         secondary_worry = None
         story_hints: list[str] = []
-        unlocked_texts: list[str] = []
         if self.story_service is not None:
             worry = self.story_service.main_worry(npc_id)
             secondary_worry = self.story_service.secondary_worry(npc_id)
             story_hints = self.story_service.inspect_hints(player_id, npc_id)
-            unlocked_texts = self.story_service.note_observe(player_id, npc_id)
+            self.story_service.note_observe(player_id, npc_id)
 
-        lines = [f"{npc.name}，{npc.role}，{realm}，{status_label}。"]
-        appearance_line = self._appearance_line(appearance)
-        if appearance_line:
-            lines.append(appearance_line)
-        if npc.current_goal:
-            lines.append(f"此刻正在{npc.current_goal}。")
-        if worry:
-            lines.append(f"心事：{worry['title']}。{worry['hint']}")
-        if secondary_worry:
-            lines.append(f"挂念：{secondary_worry['title']}。{secondary_worry['hint']}")
-        for hint in story_hints:
-            lines.append(hint)
-        for text in unlocked_texts:
-            lines.append(text)
-        facts = [
-            str(profile[key]).strip()
-            for key in PROFILE_FACT_KEYS
-            if str(profile.get(key, "")).strip()
-        ]
-        if facts:
-            lines.append("听说：" + "，".join(facts) + "。")
-        lines.append(f"对你的态度：{attitude}（{relation.value}）。")
-        lines.append(possession_note)
+        mood_label = ""
+        if not alive:
+            mood_label = "已经故去"
+        elif self.story_service is not None:
+            mood_label = self.story_service.inspect_mood(npc_id)
+        if not mood_label:
+            mood_label = attitude
+
+        observation = self._observation_text(
+            npc=npc,
+            appearance=appearance,
+            alive=alive,
+            hints=story_hints,
+            attitude=attitude,
+        )
+        lines = [observation]
 
         return InspectDTO(
             npc_id=npc.id,
@@ -112,14 +103,61 @@ class InspectService:
             story_hints=story_hints,
             possession_eligible=possession_eligible,
             possession_note=possession_note,
+            observation=observation,
+            mood_label=mood_label,
             lines=lines,
         )
 
+    @classmethod
+    def _observation_text(
+        cls,
+        *,
+        npc,
+        appearance: dict[str, str],
+        alive: bool,
+        hints: list[str],
+        attitude: str,
+    ) -> str:
+        """把可感知现象拼成一段自然语言；不写数值、内部挂念与魂穿权限。"""
+        pronoun = cls._pronoun(appearance.get("gender", ""))
+        parts: list[str] = []
+        appearance_line = cls._appearance_line(appearance)
+        if not alive:
+            parts.append(f"{npc.name}已经故去。")
+            if appearance_line:
+                parts.append(appearance_line)
+        else:
+            parts.append(appearance_line or f"{npc.name}就站在近旁。")
+        goal = str(getattr(npc, "current_goal", "") or "").strip()
+        if goal:
+            parts.append(f"{pronoun}此刻正{goal}。")
+        for raw_hint in hints:
+            hint = str(raw_hint or "").strip()
+            if not hint:
+                continue
+            if not hint.endswith(("。", "！", "？", "…")):
+                hint += "。"
+            parts.append(hint)
+        parts.append(cls._attitude_line(pronoun, attitude))
+        return "".join(parts)
+
     @staticmethod
-    def _appearance_line(appearance: dict[str, str]) -> str:
+    def _attitude_line(pronoun: str, attitude: str) -> str:
+        if attitude == "友善":
+            return f"{pronoun}看你的眼神缓和了些。"
+        if attitude == "冷漠":
+            return f"{pronoun}看你的眼神冷淡而戒备。"
+        return f"{pronoun}看你的眼神里带着陌生与戒备。"
+
+    @staticmethod
+    def _pronoun(gender: str) -> str:
+        return "她" if gender == "女" else "他" if gender == "男" else "对方"
+
+    @classmethod
+    def _appearance_line(cls, appearance: dict[str, str]) -> str:
         """把可直接观察的形貌字段拼成一句自然语言；全缺时返回空串。"""
         gender = appearance.get("gender", "")
-        pronoun = "她" if gender == "女" else "他" if gender == "男" else "对方"
+        pronoun = cls._pronoun(gender)
         parts: list[str] = []
         if gender:
             parts.append(f"{pronoun}看起来是位{gender}子")

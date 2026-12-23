@@ -238,6 +238,47 @@ class StoryService:
     def worry_for(self, npc_id: str) -> dict | None:
         return self.main_worry(npc_id)
 
+    def inspect_mood(self, npc_id: str) -> str:
+        """观察卡片用的安全情绪标签：只给定性词，不带数值与内部挂念。"""
+        npc = self.repository.get_npc(npc_id)
+        if npc is None:
+            return ""
+        if npc.status != "alive":
+            return "已经故去"
+        if npc_id == "npc_suwan":
+            s = self._npc_data("npc_suwan")
+            labels: list[str] = []
+            fear = int(s.get("fear", 0))
+            if fear >= 70:
+                labels.append("惊惧")
+            elif fear >= 40:
+                labels.append("不安")
+            if int(s.get("suspicion", 0)) > 0:
+                labels.append("戒备")
+            if int(s.get("trust", 0)) >= 65:
+                labels.append("信任")
+            return "、".join(labels[:2])
+        if npc_id == "npc_zhaotu":
+            stage = str(self._npc_data("npc_zhaotu").get("stage", "debt_collection"))
+            return {
+                "debt_collection": "不耐",
+                "humiliate_and_test": "轻蔑",
+                "degrade_and_take": "逼迫",
+                "violent_force": "凶狠",
+                "vendetta": "阴狠",
+                "dead_or_retreat": "已退走",
+            }.get(stage, "")
+        if npc_id == "npc_shibo":
+            stance = str(self._npc_data("npc_shibo").get("stance", "neutral"))
+            return {
+                "neutral": "中立",
+                "sympathy": "同情",
+                "fear": "畏惧",
+                "persuaded": "信服",
+                "hostile": "敌对",
+            }.get(stance, "")
+        return ""
+
     def prompt_context(self, player_id: str, npc_id: str) -> dict:
         story = self._ensure_player(player_id)
         config = self._config()
@@ -510,6 +551,7 @@ class StoryService:
                         "action": action,
                         "label": label,
                         "rule_text": result.get("rule_text", ""),
+                        "scene_text": result.get("scene_text", ""),
                         "state_changed": bool(result.get("state_changed", True)),
                     },
                     player_id=player_id,
@@ -531,6 +573,7 @@ class StoryService:
                 intent=action,
                 relation_delta=int(result.get("relation_delta", 0)),
                 llm_narrate=bool(result.get("llm_narrate", False)),
+                scene_text=str(result.get("scene_text", "")),
                 debug=result.get("debug", {}),
             )
             if dto.ok and dto.llm_narrate:
@@ -624,6 +667,7 @@ class StoryService:
             raise ValueError("只有回到土屋才能翻找。")
         target = str(params.get("target", "room"))
         texts: list[str] = []
+        scene_text = ""
         changed = False
         delay_acted = False
         if target == "survey":
@@ -636,9 +680,7 @@ class StoryService:
                     "灶台后头的砖缝似乎松过，灶间角落像还搁着什么铁器。"
                 )
             changed = True
-            pressure = self._delay_pressure_locked(player_id, story, config)
-            if pressure:
-                texts.append(pressure)
+            scene_text = self._delay_pressure_locked(player_id, story, config)
             delay_acted = True
         elif target == "stove":
             if self._unlock_fact(story, "deed_location"):
@@ -672,7 +714,8 @@ class StoryService:
                 texts.append("屋里能用的家伙已经被你拿走了。")
         result = {
             "rule_text": "".join(texts),
-            "state_changed": changed,
+            "scene_text": scene_text,
+            "state_changed": changed or bool(scene_text),
             "llm_narrate": False,
             "delay_acted": delay_acted,
             "debug": {"target": target},
@@ -697,10 +740,9 @@ class StoryService:
         else:
             text = "土屋不大：一张破木床、一口旧灶台、墙角堆着药篓，门板被踹得发颤。灶台后头的砖缝似乎松过。"
         pressure = self._delay_pressure_locked(player_id, story, config)
-        if pressure:
-            text = f"{text}{pressure}"
         return {
             "rule_text": text,
+            "scene_text": pressure,
             "state_changed": bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
@@ -723,10 +765,9 @@ class StoryService:
             else:
                 text = "门外只剩下风声和远远的犬吠。"
         pressure = self._delay_pressure_locked(player_id, story, config)
-        if pressure:
-            text = f"{text}{pressure}"
         return {
             "rule_text": text,
+            "scene_text": pressure,
             "state_changed": bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
@@ -739,10 +780,9 @@ class StoryService:
         else:
             text = "你试着盘膝吐纳，心神却难以安定，只得作罢。"
         pressure = self._delay_pressure_locked(player_id, story, config)
-        if pressure:
-            text = f"{text}{pressure}"
         return {
             "rule_text": text,
+            "scene_text": pressure,
             "state_changed": bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
@@ -759,10 +799,9 @@ class StoryService:
             text = "残魂低低震了一下，那段关于左肋的画面已经模糊不清。"
             changed = False
         pressure = self._delay_pressure_locked(player_id, story, config)
-        if pressure:
-            text = f"{text}{pressure}"
         return {
             "rule_text": text,
+            "scene_text": pressure,
             "state_changed": changed or bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
@@ -778,10 +817,9 @@ class StoryService:
         else:
             text = "她把手往袖里又缩了缩，低声说：「别碰，外头还有人。」"
         pressure = self._delay_pressure_locked(player_id, story, config)
-        if pressure:
-            text = f"{text}{pressure}"
         return {
             "rule_text": text,
+            "scene_text": pressure,
             "state_changed": unlocked or bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
@@ -804,7 +842,7 @@ class StoryService:
             self._set_flag(story, "delay_turns", count)
             z["patience"] = max(1, int(z.get("patience", 3)) - 1)
             self._save_npc_data("npc_zhaotu", z)
-            text = "赵屠在门外又踹了一脚门板：「还在里头嘀咕？滚出来！」"
+            text = "赵屠又踹了一脚门板：「还在里头嘀咕？滚出来！」"
             self._emit(
                 "zhaotu_warning",
                 {"npc_id": "npc_zhaotu", "stage": stage, "text": text, "reason": "linger"},

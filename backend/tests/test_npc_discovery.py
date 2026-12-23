@@ -57,6 +57,12 @@ def test_discovery_none_then_met_then_observed(repository: SqliteXiuxianReposito
     assert "脸色发白" in detail.appearance["features"]
     joined = "".join(detail.lines)
     assert "她看起来是位女子，穿着素色布裙" in joined
+    assert detail.observation
+    assert detail.lines == [detail.observation]
+    assert detail.mood_label == "陌生"
+    assert "袖" in joined
+    for forbidden in ("状态正常", "心事", "挂念", "（50）", "魂穿", "听说", "短刃"):
+        assert forbidden not in joined
     assert _discovery(player_service)["npc_suwan"] == "observed"
     assert _discovery(player_service)["npc_zhaotu"] == "none"
 
@@ -102,6 +108,7 @@ def test_inspect_dead_npc_keeps_appearance(repository: SqliteXiuxianRepository) 
     assert detail.status_label == "已经故去"
     assert detail.appearance["attire"].startswith("素色布裙")
     assert "已经故去" in detail.lines[0]
+    assert detail.mood_label == "已经故去"
 
 
 def test_player_and_inspect_api_contract(repository: SqliteXiuxianRepository) -> None:

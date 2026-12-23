@@ -778,12 +778,16 @@ def test_survey_and_input_triggered_hidden_facts(tmp_path: Path) -> None:
     env = make_env(tmp_path)
     suwan_inspect = env.inspect.inspect("player_default", "npc_suwan")
     assert suwan_inspect is not None
+    assert suwan_inspect.mood_label == "惊惧、戒备"
+    assert suwan_inspect.lines == [suwan_inspect.observation]
     assert "短刃" not in "".join(suwan_inspect.lines)
     assert env.player_story()["known_facts"] == []
 
     survey = env.story.apply_action("player_default", "search_house", {"target": "survey"})
     assert survey.ok is True
     assert "砖缝" in survey.rule_text
+    assert "滚出来" not in survey.rule_text
+    assert "滚出来" in survey.scene_text
     assert "获得" not in survey.rule_text
     assert env.inventory.list_items("player_default") == []
     assert env.player_story()["known_facts"] == []
@@ -830,6 +834,8 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
     env2 = make_env(tmp_path / "generic")
     look = env2.story.apply_action("player_default", "look_around")
     assert look.ok is True and "灶台" in look.rule_text
+    assert "滚出来" not in look.rule_text
+    assert "滚出来" in look.scene_text
     assert env2.player_story()["flags"]["delay_turns"] == 1
     listen = env2.story.apply_action("player_default", "listen_outside")
     assert listen.ok is True and ("门外" in listen.rule_text or "门板" in listen.rule_text)
@@ -843,6 +849,13 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
     protect = env2.story.apply_action("player_default", "protect_suwan")
     assert protect.ok is True
     assert env2.player_story()["flags"]["delay_turns"] == 0
+
+    env3 = make_env(tmp_path / "talk_look")
+    look_talk = env3.talk.talk("player_default", "npc_suwan", "环顾四周")
+    assert look_talk is not None
+    assert "滚出来" in look_talk.scene_text
+    assert look_talk.action_result is not None
+    assert "滚出来" not in look_talk.action_result.text
 
 
 def test_suwan_plan_lines_and_hud_hint_do_not_spoil(tmp_path: Path) -> None:
