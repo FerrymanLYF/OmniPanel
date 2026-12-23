@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  ackOpening,
   breakthrough,
   cultivate,
   getEvents,
@@ -8,12 +9,15 @@ import {
   getPlayer,
   getPlayers,
   getReady,
+  getStory,
   inspectNpc,
+  storyAction,
   talkToNpc,
 } from '../api/xiuxian'
 import {
   buildEventEntries,
-  buildSnapshotEntries,
+  buildStoryOpeningEntries,
+  buildStorySceneEntries,
   buildWorldActivityEntries,
   selectInitialEventEntries,
 } from '../utils/sceneNarrative'
@@ -37,8 +41,10 @@ const playerId = ref('')
 const player = ref(null)
 const panel = ref(null)
 const ready = ref(null)
+const storyView = ref(null)
 
 const story = ref([])
+const offlineSummary = ref([])
 const worldActivity = ref([])
 const seenEventIds = new Set()
 const lastEventId = ref(0)
@@ -73,14 +79,30 @@ let localEntrySeq = 0
 let talkAttempt = null
 let narrowMedia = null
 let detailGeneration = 0
+let ackingOpening = false
 
-const npcs = computed(() => (Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []))
+const npcs = computed(() => {
+  const view = storyView.value
+  if (view) {
+    return Array.isArray(view.actors) ? view.actors : []
+  }
+  return Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []
+})
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
-const inventory = computed(() => (Array.isArray(panel.value?.inventory) ? panel.value.inventory : []))
 const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
+
+function actorName(npcId) {
+  if (!npcId) return ''
+  const found =
+    npcs.value.find((npc) => npc.id === npcId) ||
+    (Array.isArray(player.value?.nearby_npcs)
+      ? player.value.nearby_npcs.find((npc) => npc.id === npcId)
+      : null)
+  return found?.name || ''
+}
 
 function discoveryStage(npc) {
   if (!npc) return 'none'
@@ -143,19 +165,22 @@ function clearNotice() {
   noticeTone.value = 'info'
 }
 
-function makeLocalEntry(kind, text, speaker = '') {
+function makeLocalEntry(kind, text, speaker = '', variant = '') {
   localEntrySeq += 1
   return {
     id: `local-${localEntrySeq}`,
     kind,
     text,
     ...(speaker ? { speaker } : {}),
+    ...(variant ? { variant } : {}),
   }
 }
 
 function resetStoryState() {
   story.value = []
+  offlineSummary.value = []
   worldActivity.value = []
+  storyView.value = null
   seenEventIds.clear()
   lastEventId.value = 0
   selectedNpcId.value = ''
@@ -164,12 +189,54 @@ function resetStoryState() {
   localDiscovery.value = {}
   npcDetailLoading.value = false
   detailGeneration += 1
+  ackingOpening = false
   clearNotice()
   syncError.value = ''
   syncAt.value = ''
   talkAttempt = null
   stateRefreshNeeded = false
   localEntrySeq = 0
+}
+
+function appendOfflineSummary(view) {
+  const lines = Array.isArray(view?.offline_summary)
+    ? view.offline_summary.map((line) => String(line ?? '').trim()).filter(Boolean)
+    : []
+  if (!lines.length) return 0
+  offlineSummary.value = lines
+  const entries = lines.map((line) => makeLocalEntry('world', line, '', 'offline'))
+  story.value = [...story.value, ...entries].slice(-MAX_STORY)
+  return entries.length
+}
+
+async function ensureOpeningAck(pid, view) {
+  if (!view || !view.opening || view.opening.seen) return
+  if (ackingOpening) return
+  ackingOpening = true
+  try {
+    await ackOpening(pid)
+    if (pid === playerId.value && storyView.value) {
+      storyView.value = {
+        ...storyView.value,
+        opening: { ...(storyView.value.opening || {}), seen: true },
+      }
+    }
+  } catch {
+    // 开场确认失败不阻塞场景，下次载入时重试
+  } finally {
+    ackingOpening = false
+  }
+}
+
+async function refreshStory(pid) {
+  try {
+    const view = await getStory(pid)
+    if (pid !== playerId.value || !view) return
+    storyView.value = view
+    ensureSelection()
+  } catch {
+    // 剧情视图刷新失败时保留旧视图，轮询会补齐
+  }
 }
 
 async function ensureSelectedNpcDetail() {
@@ -240,25 +307,38 @@ function appendVisibleEvents(events) {
 
   const activities = buildWorldActivityEntries(unseen, npcMap.value)
   if (activities.length) {
-    worldActivity.value = [...worldActivity.value, ...activities].slice(-MAX_ACTIVITY)
+    const merged = [...worldActivity.value]
+    for (const item of activities) {
+      if (merged.length && merged[merged.length - 1].text === item.text) continue
+      merged.push(item)
+    }
+    worldActivity.value = merged.slice(-MAX_ACTIVITY)
   }
   return entries.length
 }
 
 async function refreshLiveState(pid) {
-  const [playerRes, panelRes, readyRes] = await Promise.allSettled([
+  const [playerRes, panelRes, readyRes, storyRes] = await Promise.allSettled([
     getPlayer(pid),
     getPanel(pid),
     getReady(),
+    getStory(pid),
   ])
   if (pid !== playerId.value) return false
   if (playerRes.status !== 'fulfilled') throw playerRes.reason
   if (panelRes.status !== 'fulfilled') throw panelRes.reason
+  if (storyRes.status !== 'fulfilled') throw storyRes.reason
   player.value = playerRes.value
   panel.value = panelRes.value
   if (readyRes.status === 'fulfilled') ready.value = readyRes.value
+  storyView.value = storyRes.value
+  const offlineAdded = appendOfflineSummary(storyRes.value)
   ensureSelection()
   syncAt.value = nowLabel()
+  if (offlineAdded) {
+    await nextTick()
+    timelineRef.value?.scrollToLatest?.()
+  }
   return true
 }
 
@@ -293,19 +373,22 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
     loaded.value = false
   }
 
-  const [playerRes, panelRes, readyRes, eventsRes] = await Promise.allSettled([
+  const [playerRes, panelRes, readyRes, storyRes, eventsRes] = await Promise.allSettled([
     getPlayer(pid),
     getPanel(pid),
     getReady(),
+    getStory(pid),
     fetchEventsSince(0, pid),
   ])
   if (gen !== loadGeneration || pid !== playerId.value) return false
   if (playerRes.status !== 'fulfilled') throw playerRes.reason
   if (panelRes.status !== 'fulfilled') throw panelRes.reason
+  if (storyRes.status !== 'fulfilled') throw storyRes.reason
 
   player.value = playerRes.value
   panel.value = panelRes.value
   ready.value = readyRes.status === 'fulfilled' ? readyRes.value : null
+  storyView.value = storyRes.value
   syncError.value =
     eventsRes.status === 'rejected'
       ? `最近世界动态读取失败，将自动重试：${describeError(eventsRes.reason)}`
@@ -313,7 +396,10 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
 
   const recent = eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value) ? eventsRes.value : []
   const nearby = Array.isArray(player.value.nearby_npcs) ? player.value.nearby_npcs : []
-  const lookup = Object.fromEntries(nearby.map((npc) => [npc.id, npc]))
+  const actors = Array.isArray(storyView.value?.actors) ? storyView.value.actors : []
+  const lookup = Object.fromEntries(
+    [...nearby, ...actors].filter((npc) => npc && npc.id).map((npc) => [npc.id, npc]),
+  )
   recent.forEach((event) => {
     if (event.id != null) seenEventIds.add(event.id)
   })
@@ -321,9 +407,13 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
     (max, event) => Math.max(max, Number(event.id) || 0),
     0,
   )
-  const snapshotEntries = buildSnapshotEntries(player.value, nearby)
+  const openingEntries = buildStoryOpeningEntries(storyView.value)
+  const sceneEntries = buildStorySceneEntries(storyView.value)
   const eventEntries = selectInitialEventEntries(buildEventEntries(recent, lookup))
-  story.value = [...snapshotEntries, ...eventEntries].slice(-MAX_STORY)
+  story.value = [...openingEntries, ...sceneEntries, ...eventEntries].slice(-MAX_STORY)
+  offlineSummary.value = Array.isArray(storyView.value?.offline_summary)
+    ? storyView.value.offline_summary.map((line) => String(line ?? '').trim()).filter(Boolean)
+    : []
   worldActivity.value = buildWorldActivityEntries(recent, lookup).slice(-MAX_ACTIVITY)
 
   ensureSelection()
@@ -333,6 +423,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   error.value = ''
   await nextTick()
   timelineRef.value?.reset?.()
+  ensureOpeningAck(pid, storyView.value)
   return true
 }
 
@@ -605,6 +696,7 @@ async function performInspect(npc) {
     }
     draft.value = ''
     talkAttempt = null
+    await refreshStory(pid)
     await nextTick()
     timelineRef.value?.scrollToLatest?.()
   } catch (err) {
@@ -644,7 +736,11 @@ async function sendTalk(text) {
       npcs.value.find((item) => target.includes(item.name) || item.name.includes(target)) ||
       null
     if (!targetNpc) {
-      setNotice('附近没有这位村民，可以看看柳娘、青禾或石伯。', 'error')
+      const names = npcs.value.map((item) => item.name).filter(Boolean)
+      setNotice(
+        names.length ? `此处没有这位人物，当前在场：${names.join('、')}。` : '此处没有可观察的人物。',
+        'error',
+      )
       return
     }
     draft.value = ''
@@ -654,7 +750,7 @@ async function sendTalk(text) {
 
   const npc = selectedNpc.value
   if (!npc || (npc.status && npc.status !== 'alive')) {
-    setNotice('请先点选一位在世的村民。', 'error')
+    setNotice('请先点选一位在场的人物。', 'error')
     return
   }
 
@@ -676,15 +772,16 @@ async function sendTalk(text) {
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
         : '对方没有回应。'
-    const localEntries = [
-      makeLocalEntry('action', content),
-      makeLocalEntry('npc', reply, npc.name),
-    ]
     const actionText =
       typeof result?.action_result?.text === 'string' ? result.action_result.text.trim() : ''
+    const localEntries = [makeLocalEntry('action', content)]
     if (actionText) {
-      localEntries.push(makeLocalEntry('world', actionText))
-    } else {
+      localEntries.push(makeLocalEntry('world', actionText, '', 'rule'))
+    }
+    if (reply && reply !== actionText) {
+      localEntries.push(makeLocalEntry('npc', reply, npc.name))
+    }
+    if (!actionText) {
       const delta = Number(result?.relation_delta) || 0
       if (delta > 0) {
         localEntries.push(makeLocalEntry('world', `${npc.name}对你更亲近了些。`))
@@ -705,6 +802,47 @@ async function sendTalk(text) {
         `交谈请求未完成：${describeError(err)}。内容已保留，可直接重试；若已生效，世界动态会自动补记。`,
         'error',
       )
+      await syncAfterAction()
+    }
+  } finally {
+    if (pid === playerId.value) actionBusy.value = ''
+    if (pid === playerId.value && props.active) startPolling()
+  }
+}
+
+async function runStoryAction(payload) {
+  if (pending.value) return
+  const pid = playerId.value
+  const actionKey = payload?.key
+  if (!pid || !actionKey) return
+  actionBusy.value = 'story'
+  clearNotice()
+  stopPolling()
+  try {
+    const result = await storyAction(pid, actionKey, payload.params || {})
+    if (pid !== playerId.value) return
+    const ruleText = typeof result?.rule_text === 'string' ? result.rule_text.trim() : ''
+    const reply = typeof result?.reply === 'string' ? result.reply.trim() : ''
+    const localEntries = []
+    if (ruleText) {
+      localEntries.push(makeLocalEntry('world', ruleText, '', 'rule'))
+    }
+    if (reply && reply !== ruleText) {
+      const speaker = actorName(result?.speaker_npc_id)
+      localEntries.push(makeLocalEntry('npc', reply, speaker))
+    }
+    if (localEntries.length) {
+      story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
+    }
+    if (result?.ok === false && ruleText) {
+      setNotice(ruleText, 'error')
+    }
+    await nextTick()
+    timelineRef.value?.scrollToLatest?.()
+    await syncAfterAction()
+  } catch (err) {
+    if (pid === playerId.value) {
+      setNotice(`行动未完成：${describeError(err)}`, 'error')
       await syncAfterAction()
     }
   } finally {
@@ -854,8 +992,14 @@ onBeforeUnmount(() => {
       <section class="scene-main" aria-label="场景叙事">
         <header class="scene-head">
           <div class="scene-head-copy">
-            <p class="scene-loc">真实修仙 OL · 新手村</p>
+            <p class="scene-loc">
+              真实修仙 OL · {{ storyView?.location?.name || '新手村' }}
+            </p>
             <h1 class="scene-title">此刻的新手村</h1>
+            <p v-if="storyView?.dilemma" class="scene-sub">
+              {{ storyView.dilemma.stage_label
+              }}{{ storyView.dilemma.patience_line ? ` · ${storyView.dilemma.patience_line}` : '' }}
+            </p>
           </div>
 
           <div class="scene-head-actions">
@@ -901,23 +1045,43 @@ onBeforeUnmount(() => {
           <button type="button" :disabled="syncing || pending" @click="syncNow()">重试同步</button>
         </div>
 
+        <div v-if="offlineSummary.length" class="scene-offline-banner" role="status">
+          <b>你不在的这段时间</b>
+          <ul class="scene-offline-list">
+            <li v-for="(line, index) in offlineSummary" :key="index">{{ line }}</li>
+          </ul>
+        </div>
+
+        <div v-if="storyView?.ending" class="scene-ending-banner" role="status">
+          <b>结局 · {{ storyView.ending.title }}</b>
+          <span>{{ storyView.ending.summary }}</span>
+        </div>
+
+        <div v-if="storyView?.combat" class="scene-combat-bar" role="status">
+          <span class="scene-combat-name">交手：{{ storyView.combat.npc_name }}</span>
+          <span>你 {{ storyView.combat.player_hp }} / {{ storyView.combat.player_max_hp }}</span>
+          <span>
+            对方 {{ storyView.combat.npc_hp }} / {{ storyView.combat.npc_max_hp }}
+          </span>
+        </div>
+
         <SceneTimeline ref="timelineRef" :entries="story" />
 
         <SceneComposer
           :npcs="npcs"
           :selected-npc-id="selectedNpcId"
           :selected-npc="selectedNpc"
-          :inventory="inventory"
+          :story-view="storyView"
           :model-value="draft"
           :busy="actionBusy"
           :notice="notice"
           :notice-tone="noticeTone"
           @update:model-value="onDraftUpdate"
           @select-npc="selectNpc"
-          @prompt-talk="promptTalk"
           @inspect="inspectSelected"
           @send="sendTalk"
           @cultivate="runCultivate"
+          @story-action="runStoryAction"
         />
       </section>
 
@@ -954,6 +1118,7 @@ onBeforeUnmount(() => {
           :npc-stage="selectedNpcStage"
           :npc-detail="selectedNpcDetail"
           :npc-detail-loading="npcDetailLoading"
+          :story-view="storyView"
           :world-activity="worldActivity"
           :sync-at="syncAt"
           :syncing="syncing || loading"

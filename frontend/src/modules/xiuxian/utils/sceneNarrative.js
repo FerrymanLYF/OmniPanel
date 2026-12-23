@@ -9,6 +9,20 @@ const LOCAL_ECHO_TYPES = new Set([
   'quest_complete',
   'worry_change',
 ])
+// V3 剧情内部事件：主叙事流由行动结果与离线摘要呈现，不直接回放原始事件
+const STORY_INTERNAL_TYPES = new Set([
+  'story_action',
+  'soul_echo',
+  'soul_backlash',
+  'zhaotu_warning',
+  'zhaotu_escalate',
+  'face_slap',
+  'shibo_stance',
+  'suwan_state',
+  'suwan_strike',
+  'thug_event',
+  'story_ending',
+])
 // 世界动态只保留有意义的公共事件，节拍移动类事件不广播、不刷屏
 const WORLD_EVENT_TYPES = new Set([
   'npc_death',
@@ -21,6 +35,14 @@ const WORLD_EVENT_TYPES = new Set([
   'possession_advance',
   'possession_end',
   'worry_change',
+  'zhaotu_escalate',
+  'zhaotu_warning',
+  'face_slap',
+  'shibo_stance',
+  'suwan_state',
+  'suwan_strike',
+  'thug_event',
+  'story_ending',
 ])
 
 const TYPE_LABELS = {
@@ -45,6 +67,14 @@ const TYPE_LABELS = {
   possession_enter: '魂穿接管',
   possession_advance: '魂穿推进',
   possession_end: '魂穿结束',
+  zhaotu_escalate: '赵屠逼迫升级',
+  zhaotu_warning: '赵屠耐心将尽',
+  face_slap: '当场打脸',
+  shibo_stance: '石伯立场变化',
+  suwan_state: '苏晚动向',
+  suwan_strike: '苏晚出手',
+  thug_event: '喽啰动静',
+  story_ending: '故事结局',
 }
 
 const TRADE_LABELS = { buy: '买入', sell: '卖出', gift: '赠予' }
@@ -85,6 +115,71 @@ function withQuantity(label, quantity) {
 
 function signed(value) {
   return value > 0 ? `+${value}` : String(value)
+}
+
+export function buildStoryOpeningEntries(storyView) {
+  const opening = storyView?.opening
+  if (!opening || opening.seen) return []
+  const beats = Array.isArray(opening.beats) ? opening.beats : []
+  return beats
+    .map((beat, index) => {
+      const text = asText(beat?.text)
+      if (!text) return null
+      const kind =
+        beat.kind === 'speaker' ? 'npc' : beat.kind === 'memory' ? 'memory' : 'scene'
+      return {
+        id: `opening-${beat.id || index}`,
+        kind,
+        text,
+        ...(beat.speaker ? { speaker: asText(beat.speaker) } : {}),
+      }
+    })
+    .filter(Boolean)
+}
+
+export function buildOfflineEntries(lines = [], prefix = 'offline') {
+  const list = Array.isArray(lines) ? lines : []
+  return list
+    .map((line, index) => {
+      const text = asText(line)
+      if (!text) return null
+      return {
+        id: `${prefix}-${index}-${text.slice(0, 12)}`,
+        kind: 'world',
+        variant: 'offline',
+        text,
+      }
+    })
+    .filter(Boolean)
+}
+
+export function buildStorySceneEntries(storyView) {
+  if (!storyView) return []
+  const entries = []
+  const location = storyView.location
+  if (location) {
+    const name = asText(location.name, '新手村')
+    const description = asText(location.description)
+    entries.push({
+      id: `story-location-${location.id || 'current'}`,
+      kind: 'scene',
+      variant: 'location',
+      text: description ? `你身在${name}。${description}` : `你身在${name}。`,
+    })
+  }
+  const ending = storyView.ending
+  if (ending) {
+    const title = asText(ending.title, '结局')
+    const summary = asText(ending.summary)
+    entries.push({
+      id: `story-ending-${ending.key || title}`,
+      kind: 'scene',
+      variant: 'ending',
+      text: summary ? `【${title}】${summary}` : `【${title}】`,
+    })
+  }
+  entries.push(...buildOfflineEntries(storyView.offline_summary, 'story-offline'))
+  return entries
 }
 
 export function buildSnapshotEntries(player, npcs = []) {
@@ -285,6 +380,34 @@ function describeEvent(event, npcMap) {
       return { kind: 'world', text: `${name}的心事有了着落。` }
     }
 
+    case 'zhaotu_escalate':
+    case 'zhaotu_warning':
+    case 'suwan_state':
+    case 'suwan_strike':
+    case 'shibo_stance':
+    case 'thug_event':
+    case 'story_ending': {
+      const text = asText(payload.text) || asText(payload.summary)
+      if (text) return { kind: 'world', text }
+      return {
+        kind: 'world',
+        text: `${TYPE_LABELS[event.type] || '世界动态'}：${asText(payload.stage_label) || '事情有了变化'}。`,
+      }
+    }
+
+    case 'face_slap': {
+      const text = asText(payload.text, '有人当众折了赵屠的面子。')
+      const tier = asNumber(payload.tier)
+      const multiplier = asNumber(payload.witness_multiplier)
+      const details = []
+      if (tier !== null) details.push(`第 ${tier} 层打脸`)
+      if (multiplier !== null) details.push(`见证 ×${multiplier}`)
+      return {
+        kind: 'world',
+        text: details.length ? `${text}（${details.join(' · ')}）` : text,
+      }
+    }
+
     default:
       return {
         kind: 'sys',
@@ -300,6 +423,7 @@ export function buildEventEntries(events = [], npcMap = {}, prefix = 'evt') {
         event &&
         !HIDDEN_TYPES.has(event.type) &&
         !LOCAL_ECHO_TYPES.has(event.type) &&
+        !STORY_INTERNAL_TYPES.has(event.type) &&
         !ROUTINE_TYPES.has(event.type),
     )
     .slice()

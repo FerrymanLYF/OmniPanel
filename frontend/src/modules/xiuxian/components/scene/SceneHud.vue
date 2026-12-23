@@ -10,6 +10,7 @@ const props = defineProps({
   npcStage: { type: String, default: 'none' },
   npcDetail: { type: Object, default: null },
   npcDetailLoading: { type: Boolean, default: false },
+  storyView: { type: Object, default: null },
   worldActivity: { type: Array, default: () => [] },
   syncAt: { type: String, default: '' },
   syncing: { type: Boolean, default: false },
@@ -70,6 +71,14 @@ const conditions = computed(() => {
 const playerName = computed(() => props.player?.name || props.panel?.name || '修士')
 const realm = computed(() => props.player?.realm || props.panel?.realm || '境界未知')
 
+const dilemma = computed(() => props.storyView?.dilemma || null)
+const soul = computed(() => props.storyView?.soul || null)
+const locationName = computed(() => props.storyView?.location?.name || '')
+const knownFacts = computed(() => {
+  const list = props.storyView?.known_facts
+  return Array.isArray(list) ? list.filter((fact) => fact && fact.label) : []
+})
+
 const drawerRows = computed(() => {
   const player = props.player
   const panel = props.panel
@@ -103,7 +112,7 @@ const drawerRows = computed(() => {
 
   const hasDeadNpc = props.npcs.some((npc) => npc.status && npc.status !== 'alive')
 
-  return [
+  const rows = [
     { key: 'player.id', value: `${player.id} · ${realm.value}` },
     { key: 'stats', value: statsText || '—' },
     { key: 'relations', value: relationsText },
@@ -113,6 +122,11 @@ const drawerRows = computed(() => {
       value: 'LLM 仅生成台词 · 数值与状态由后端规则结算',
     },
   ]
+  const debug = props.storyView?.debug
+  if (debug && typeof debug === 'object') {
+    rows.push({ key: 'story.debug', value: JSON.stringify(debug) })
+  }
+  return rows
 })
 </script>
 
@@ -195,6 +209,35 @@ const drawerRows = computed(() => {
       <p v-else class="scene-hud-placeholder">角色状态尚未就绪</p>
     </section>
 
+    <section
+      v-if="storyView"
+      class="scene-situation-box"
+      aria-labelledby="scene-situation-title"
+    >
+      <h3 id="scene-situation-title" class="scene-box-label">当前局势</h3>
+      <p v-if="locationName" class="scene-situation-loc">身在：{{ locationName }}</p>
+      <div v-if="dilemma" class="scene-dilemma">
+        <p class="scene-dilemma-stage">{{ dilemma.stage_label }}</p>
+        <p class="scene-dilemma-line">{{ dilemma.pressure_line }}</p>
+        <p v-if="dilemma.patience_line" class="scene-dilemma-hint">
+          {{ dilemma.patience_line }}
+        </p>
+      </div>
+      <div v-if="soul" class="scene-soul">
+        <span class="scene-soul-label">残魂：{{ soul.state_label }}</span>
+        <span class="scene-soul-hint">{{ soul.hint }}</span>
+      </div>
+      <div class="scene-facts">
+        <span class="scene-box-label scene-facts-label">已知线索</span>
+        <ul v-if="knownFacts.length" class="scene-fact-list">
+          <li v-for="fact in knownFacts" :key="fact.key" class="scene-fact">
+            {{ fact.label }}
+          </li>
+        </ul>
+        <p v-else class="scene-activity-empty">还没发现可用的筹码。</p>
+      </div>
+    </section>
+
     <section class="scene-activity-box" aria-labelledby="scene-activity-title">
       <h3 id="scene-activity-title" class="scene-box-label">世界动态</h3>
       <ul v-if="latestActivity.length" class="scene-activity-list">
@@ -233,6 +276,7 @@ const drawerRows = computed(() => {
       :detail="npcDetail"
       :loading="npcDetailLoading"
     />
+
 
     <div v-show="drawerOpen" id="scene-raw-drawer" class="scene-panel-drawer">
       <p v-for="row in drawerRows" :key="row.key" class="scene-drawer-row">

@@ -5,14 +5,14 @@ const props = defineProps({
   npcs: { type: Array, default: () => [] },
   selectedNpcId: { type: String, default: '' },
   selectedNpc: { type: Object, default: null },
-  inventory: { type: Array, default: () => [] },
   modelValue: { type: String, default: '' },
   busy: { type: String, default: '' },
   notice: { type: String, default: '' },
   noticeTone: { type: String, default: 'info' },
+  storyView: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:modelValue', 'select-npc', 'prompt-talk', 'inspect', 'send', 'cultivate'])
+const emit = defineEmits(['update:modelValue', 'select-npc', 'inspect', 'send', 'cultivate', 'story-action'])
 
 const MAX_LENGTH = 200
 
@@ -29,37 +29,20 @@ const canSend = computed(
   () => selectedAlive.value && !isBusy.value && props.modelValue.trim().length > 0,
 )
 
-const hasHerb = computed(() =>
-  (Array.isArray(props.inventory) ? props.inventory : []).some(
-    (item) => item?.item_id === 'item_spirit_herb' && Number(item.quantity) > 0,
-  ),
-)
-
-const talkHints = computed(() => {
-  const npc = props.selectedNpc
-  if (!npc || !isAlive(npc)) return []
-  const hints = [
-    {
-      key: `ask-${npc.id}`,
-      label: `问问${npc.name}近况`,
-      npcId: npc.id,
-      text: `${npc.name}，今天在忙什么？`,
-    },
-  ]
-  if (hasHerb.value) {
-    hints.push({
-      key: `give-${npc.id}`,
-      label: `把灵草递给${npc.name}`,
-      npcId: npc.id,
-      text: `把灵草递给${npc.name}`,
-    })
-  }
-  return hints
+const locations = computed(() => {
+  const list = props.storyView?.locations
+  return Array.isArray(list) ? list : []
+})
+const currentLocationId = computed(() => props.storyView?.location?.id || '')
+const storyActions = computed(() => {
+  const list = props.storyView?.available_actions
+  if (!Array.isArray(list)) return []
+  return list.filter((action) => action && action.key && action.key !== 'move')
 })
 
 const placeholder = computed(() => {
   if (!selectedAlive.value) {
-    return hasAliveNpc.value ? '先在上方点选一位在世的村民' : '附近暂无可以交谈的村民'
+    return hasAliveNpc.value ? '先在上方点选一位在场人物' : '此处暂无可以交谈的人物'
   }
   return `对${props.selectedNpc.name}说些什么……`
 })
@@ -89,14 +72,27 @@ function selectNpc(npc) {
   emit('select-npc', npc.id)
 }
 
-function sendHint(hint) {
-  if (isBusy.value) return
-  emit('prompt-talk', { npcId: hint.npcId, text: hint.text })
-}
-
 function inspectSelected() {
   if (isBusy.value || !props.selectedNpc) return
   emit('inspect')
+}
+
+function moveTo(location) {
+  if (isBusy.value || !location || location.id === currentLocationId.value) return
+  emit('story-action', {
+    key: 'move',
+    params: { location: location.id },
+    label: `前往${location.name}`,
+  })
+}
+
+function runAction(action) {
+  if (isBusy.value) return
+  emit('story-action', {
+    key: action.key,
+    params: action.params || {},
+    label: action.label || action.key,
+  })
 }
 
 function cultivate() {
@@ -107,7 +103,23 @@ function cultivate() {
 
 <template>
   <div class="scene-composer-wrap">
-    <div class="scene-presence-row" aria-label="附近村民">
+    <div v-if="locations.length" class="scene-place-row" aria-label="可去地点">
+      <span class="scene-place-label">地点</span>
+      <button
+        v-for="location in locations"
+        :key="location.id"
+        class="scene-place-btn"
+        :class="{ 'is-current': location.id === currentLocationId }"
+        type="button"
+        :disabled="isBusy || location.id === currentLocationId"
+        :aria-current="location.id === currentLocationId ? 'location' : undefined"
+        @click="moveTo(location)"
+      >
+        {{ location.name }}
+      </button>
+    </div>
+
+    <div class="scene-presence-row" aria-label="在场人物">
       <button
         v-for="npc in npcs"
         :key="npc.id"
@@ -122,10 +134,10 @@ function cultivate() {
         <span class="scene-presence-dot" aria-hidden="true"></span>
         <span>
           {{ npc.name }} · {{ npc.role || '村民' }} ·
-          {{ isAlive(npc) ? npc.current_goal || '暂无目标' : '已故' }}
+          {{ isAlive(npc) ? npc.current_goal || '近旁站着' : '已故' }}
         </span>
       </button>
-      <span v-if="!npcs.length" class="scene-presence-empty">附近暂无村民</span>
+      <span v-if="!npcs.length" class="scene-presence-empty">此处暂无人物</span>
     </div>
 
     <form class="scene-composer" @submit.prevent="onSubmit">
@@ -137,28 +149,31 @@ function cultivate() {
           交谈对象：{{ selectedNpc.name }}（已故，无法交谈）
         </span>
         <span v-else-if="hasAliveNpc" class="scene-target-note is-warning">
-          交谈对象：未选择，请先点选一位在世村民
+          交谈对象：未选择，请先点选一位在场人物
         </span>
         <span v-else-if="npcs.length" class="scene-target-note">
-          交谈对象：附近没有在世的村民
+          交谈对象：此处没有在世的人物
         </span>
-        <span v-else class="scene-target-note">交谈对象：附近无人</span>
+        <span v-else class="scene-target-note">交谈对象：此处无人</span>
         <span v-if="modelValue.length > 160" class="scene-char-count">{{ modelValue.length }}/{{ MAX_LENGTH }}</span>
       </div>
 
-      <div class="scene-hints">
+      <div v-if="storyActions.length" class="scene-action-grid" role="group" aria-label="当前可做的行动">
         <button
-          v-for="hint in talkHints"
-          :key="hint.key"
-          class="scene-hint"
+          v-for="(action, index) in storyActions"
+          :key="`${action.key}-${action.target_npc_id || ''}-${index}`"
+          class="scene-hint scene-action-btn"
           type="button"
           :disabled="isBusy"
-          @click="sendHint(hint)"
+          :title="action.text || action.label"
+          @click="runAction(action)"
         >
-          {{ hint.label }}
+          {{ action.label }}
         </button>
+      </div>
+
+      <div v-if="selectedNpc" class="scene-hints">
         <button
-          v-if="selectedNpc"
           class="scene-hint"
           type="button"
           :disabled="isBusy"
@@ -205,7 +220,7 @@ function cultivate() {
       >{{ notice }}</p>
 
       <p class="scene-rule-note">
-        与村民交谈或观察他们，也可盘膝吐纳；修为圆满时可在右侧尝试突破。
+        点选行动按钮推进局面，也可以直接输入你想做的事；点选在场人物可交谈或观察。
       </p>
     </form>
   </div>

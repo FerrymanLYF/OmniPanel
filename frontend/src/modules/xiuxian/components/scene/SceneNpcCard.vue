@@ -38,6 +38,11 @@ const originText = computed(() => {
 })
 
 const worry = computed(() => props.detail?.worry || null)
+const secondaryWorry = computed(() => props.detail?.secondary_worry || null)
+const clues = computed(() => {
+  const hints = props.detail?.story_hints
+  return Array.isArray(hints) ? hints.map((line) => String(line || '').trim()).filter(Boolean) : []
+})
 
 const attitudeText = computed(() => {
   const detail = props.detail
@@ -95,6 +100,23 @@ const possessionNote = computed(() => {
             <span>{{ worry.hint }}</span>
           </p>
           <p v-else class="scene-npc-text">眼下没什么特别的心事。</p>
+        </div>
+
+        <div v-if="secondaryWorry" class="scene-npc-group">
+          <span class="scene-npc-group-label">另一桩挂念</span>
+          <p class="scene-npc-worry is-secondary">
+            <b>{{ secondaryWorry.title }}</b>
+            <span>{{ secondaryWorry.hint }}</span>
+          </p>
+        </div>
+
+        <div v-if="clues.length" class="scene-npc-group">
+          <span class="scene-npc-group-label">观察到的线索</span>
+          <ul class="scene-npc-clues">
+            <li v-for="(line, index) in clues" :key="index" class="scene-npc-clue">
+              {{ line }}
+            </li>
+          </ul>
         </div>
 
         <div v-if="originText" class="scene-npc-group">

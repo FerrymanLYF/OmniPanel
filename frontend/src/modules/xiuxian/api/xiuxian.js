@@ -61,6 +61,23 @@ export function inspectNpc(playerId, npcId) {
   return request(`/inspect/${encodeURIComponent(playerId)}/${encodeURIComponent(npcId)}`)
 }
 
+/** V3 剧情视图：开场、地点、在场人物、局势、残魂、已知线索、可用行动与结局 */
+export function getStory(playerId) {
+  return request(`/story/${encodeURIComponent(playerId)}`)
+}
+
+/** 执行 V3 剧情行动：规则结算与叙事台词均由后端返回；idempotencyKey 可选 */
+export function storyAction(playerId, action, params = {}, seed = null, idempotencyKey = '') {
+  const body = { player_id: playerId, action, params: params || {} }
+  if (seed != null) body.seed = seed
+  return post('/story/action', body, idempotencyHeaders(idempotencyKey))
+}
+
+/** 确认开场已展示：幂等，刷新不重复播开场 */
+export function ackOpening(playerId) {
+  return post('/story/opening/ack', { player_id: playerId })
+}
+
 /** 按事件 id 游标增量拉取世界事件；before 向前翻页，tail 取最近一页（首屏） */
 export function getEvents(since = 0, { limit, before, tail, playerId } = {}) {
   const query = new URLSearchParams({ since: String(since) })

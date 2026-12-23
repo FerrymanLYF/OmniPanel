@@ -331,6 +331,32 @@
   font-size: 13px;
 }
 
+.scene-entry.is-memory {
+  padding: 8px 14px;
+  border-left: 2px solid rgba(107, 159, 212, 0.55);
+  background: rgba(107, 159, 212, 0.06);
+  color: #c6d4e6;
+  font-size: 14.5px;
+  font-style: italic;
+  line-height: 1.85;
+}
+
+.scene-entry.is-world.is-rule {
+  border-style: solid;
+  border-color: rgba(201, 168, 106, 0.3);
+  background: rgba(201, 168, 106, 0.06);
+  color: #d4c7ae;
+  font-style: normal;
+}
+
+.scene-entry.is-world.is-offline {
+  border-style: solid;
+  border-color: rgba(201, 168, 106, 0.28);
+  background: rgba(201, 168, 106, 0.05);
+  color: #cbbd9f;
+  font-style: normal;
+}
+
 .scene-jump-latest {
   position: absolute;
   bottom: 14px;
@@ -350,6 +376,251 @@
 
 .scene-jump-latest:hover {
   background: var(--scene-gold-soft);
+}
+
+/* ============ 备用样式：V3 局势 / 地点 / 行动 / 线索 ============ */
+.scene-offline-banner {
+  margin: 12px 32px 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(107, 159, 212, 0.35);
+  border-radius: 6px;
+  background: rgba(107, 159, 212, 0.08);
+  color: #c6d4e6;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.scene-offline-banner b {
+  display: block;
+  margin-bottom: 4px;
+  color: #a9c9ea;
+  font-weight: 600;
+}
+
+.scene-offline-list {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.scene-offline-list li {
+  margin-bottom: 2px;
+}
+
+.scene-ending-banner,
+.scene-combat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin: 12px 32px 0;
+  padding: 9px 14px;
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  border-radius: 6px;
+  background: rgba(201, 168, 106, 0.08);
+  color: #d8c8a8;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.scene-ending-banner b {
+  color: var(--scene-gold);
+  font-weight: 600;
+}
+
+.scene-combat-bar {
+  border-color: rgba(200, 107, 90, 0.35);
+  background: rgba(200, 107, 90, 0.08);
+  color: #e0b1a8;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-combat-name {
+  color: var(--scene-bright);
+  font-weight: 600;
+}
+
+.scene-place-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 0 32px 12px;
+}
+
+.scene-place-label {
+  color: var(--scene-dim);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.scene-place-btn {
+  padding: 4px 11px;
+  border: 1px solid var(--scene-line-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #b9c4d2;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.scene-place-btn:hover:not(:disabled) {
+  border-color: var(--scene-gold);
+  color: var(--scene-gold);
+}
+
+.scene-place-btn.is-current {
+  border-color: rgba(201, 168, 106, 0.65);
+  background: var(--scene-gold-soft);
+  color: var(--scene-gold);
+}
+
+.scene-place-btn:disabled {
+  cursor: default;
+}
+
+.scene-place-btn:disabled:not(.is-current) {
+  opacity: 0.5;
+}
+
+.scene-action-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 112px;
+  margin-bottom: 10px;
+  padding-right: 2px;
+  overflow-y: auto;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: thin;
+}
+
+.scene-action-btn {
+  border-color: rgba(201, 168, 106, 0.32);
+  color: #d1c3a5;
+}
+
+.scene-action-btn:hover:not(:disabled) {
+  border-color: var(--scene-gold);
+  background: var(--scene-gold-soft);
+  color: var(--scene-gold);
+}
+
+.scene-situation-box {
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--scene-line);
+}
+
+.scene-situation-loc {
+  margin: -4px 0 8px;
+  color: var(--scene-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.scene-dilemma {
+  padding: 8px 10px;
+  border-left: 2px solid rgba(200, 107, 90, 0.45);
+  background: rgba(200, 107, 90, 0.06);
+  border-radius: 0 4px 4px 0;
+}
+
+.scene-dilemma-stage {
+  margin: 0 0 3px;
+  color: #e3b5ad;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.scene-dilemma-line {
+  margin: 0;
+  color: #c7d0db;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.scene-dilemma-hint {
+  margin: 4px 0 0;
+  color: #d8bf8f;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.scene-soul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border: 1px dashed var(--scene-line-strong);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.scene-soul-label {
+  color: var(--scene-gold);
+  font-weight: 500;
+}
+
+.scene-soul-hint {
+  color: var(--scene-muted);
+  overflow-wrap: anywhere;
+}
+
+.scene-facts {
+  margin-top: 12px;
+}
+
+.scene-facts-label {
+  margin-bottom: 6px;
+}
+
+.scene-fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene-fact {
+  padding-left: 10px;
+  border-left: 2px solid rgba(111, 184, 154, 0.4);
+  color: #bfd6cd;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.scene-npc-clues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene-npc-clue {
+  padding-left: 10px;
+  border-left: 2px solid rgba(201, 168, 106, 0.4);
+  color: #d1c3a5;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.scene-npc-worry.is-secondary b {
+  color: #d8bf8f;
 }
 
 /* ============ 在场人物与行动区 ============ */
@@ -1316,13 +1587,15 @@
     background: #0d121a;
     box-shadow: -18px 0 40px rgba(0, 0, 0, 0.45);
     visibility: hidden;
-    transform: translateX(104%);
-    transition: transform 0.22s ease;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
   }
 
   .scene-hud.is-open {
     visibility: visible;
-    transform: none;
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .scene-hud-close {
@@ -1406,6 +1679,16 @@
     padding: 0 20px 12px;
   }
 
+  .scene-place-row {
+    padding: 0 20px 12px;
+  }
+
+  .scene-offline-banner,
+  .scene-ending-banner,
+  .scene-combat-bar {
+    margin: 10px 20px 0;
+  }
+
   .scene-composer {
     padding: 13px 20px 16px;
   }
@@ -1435,6 +1718,16 @@
 
   .scene-presence-row {
     padding: 0 16px 10px;
+  }
+
+  .scene-place-row {
+    padding: 0 16px 10px;
+  }
+
+  .scene-offline-banner,
+  .scene-ending-banner,
+  .scene-combat-bar {
+    margin: 10px 16px 0;
   }
 
   .scene-composer {
