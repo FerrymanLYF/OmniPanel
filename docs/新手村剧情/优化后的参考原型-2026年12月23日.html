@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>真实修仙 OL · 破旧土屋（优化交互原型）</title>
+<style>
+  :root{
+    --bg:#0c0f14;
+    --panel:#131820;
+    --panel2:#181f29;
+    --line:rgba(255,255,255,.08);
+    --line2:rgba(255,255,255,.14);
+    --text:#dbe3ec;
+    --muted:#8793a3;
+    --dim:#5b6676;
+    --gold:#c9a86a;
+    --gold-bg:rgba(201,168,106,.12);
+    --blood:#c86b5a;
+    --jade:#6fb89a;
+    --spirit:#6b9fd4;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(circle at 18% 0%, rgba(201,168,106,.06), transparent 38%),
+      radial-gradient(circle at 85% 100%, rgba(200,107,90,.05), transparent 42%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Noto Serif SC","Songti SC","STSong","PingFang SC",serif;
+    line-height:1.75;
+    overflow:hidden;
+  }
+  .app{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 320px;
+    height:100vh;
+    max-width:1380px;
+    margin:0 auto;
+  }
+
+  /* 左侧主场景 */
+  .main{
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    border-right:1px solid var(--line);
+  }
+  .scene-head{
+    padding:20px 34px 15px;
+    border-bottom:1px solid var(--line);
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:16px;
+    background:linear-gradient(180deg, rgba(201,168,106,.035), transparent);
+  }
+  .loc{
+    font-size:11px;
+    letter-spacing:3px;
+    color:var(--gold);
+    margin-bottom:5px;
+  }
+  .title{
+    font-size:23px;
+    font-weight:500;
+    letter-spacing:2px;
+    color:#f0f4f8;
+  }
+  .sub{
+    margin-top:4px;
+    font-size:13px;
+    color:var(--muted);
+  }
+  .head-right{
+    text-align:right;
+    font-size:12px;
+    color:var(--muted);
+    white-space:nowrap;
+  }
+  .head-right b{color:var(--blood);font-weight:500;display:block;margin-bottom:3px;letter-spacing:1px}
+
+  .story{
+    flex:1;
+    overflow-y:auto;
+    padding:22px 34px 10px;
+    scroll-behavior:smooth;
+  }
+  .story::-webkit-scrollbar{width:6px}
+  .story::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
+
+  .entry{
+    margin-bottom:15px;
+    max-width:780px;
+    animation:fade .28s ease;
+  }
+  @keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+  .entry.scene{
+    font-size:15.5px;
+    color:#cfd7e2;
+    padding-left:13px;
+    border-left:2px solid rgba(201,168,106,.4);
+  }
+  .entry.memory{
+    font-size:14px;
+    color:#aeb8c6;
+    font-style:italic;
+    padding:8px 12px;
+    background:rgba(255,255,255,.025);
+    border:1px dashed var(--line);
+    border-radius:4px;
+  }
+  .entry.urgent{
+    font-size:14.5px;
+    color:#e3b7ae;
+    padding-left:13px;
+    border-left:2px solid rgba(200,107,90,.65);
+  }
+  .entry.action{
+    margin-top:20px;
+    color:var(--gold);
+    font-size:14px;
+  }
+  .entry.action::before{content:"◆ ";color:var(--gold)}
+  .entry.npc{
+    font-size:15px;
+    color:#e4ebf3;
+    padding-left:13px;
+    border-left:2px solid rgba(111,184,154,.45);
+  }
+  .entry.npc .who{color:var(--jade);font-weight:600;margin-right:6px}
+  .entry.npc.zhao{
+    border-left-color:rgba(200,107,90,.6);
+  }
+  .entry.npc.zhao .who{color:var(--blood)}
+  .entry.sys{
+    font-size:13px;
+    color:var(--spirit);
+  }
+
+  /* 在场人物条 */
+  .present{
+    padding:0 34px 12px;
+    display:flex;
+    gap:9px;
+    flex-wrap:wrap;
+  }
+  .presence{
+    font-size:12.5px;
+    color:var(--muted);
+    background:rgba(255,255,255,.03);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:4px 12px;
+  }
+  .presence b{color:var(--text);font-weight:500}
+
+  /* 输入区 */
+  .composer{
+    border-top:1px solid var(--line);
+    padding:14px 34px 20px;
+    background:rgba(0,0,0,.22);
+  }
+  .input-row{
+    display:flex;
+    gap:10px;
+  }
+  .input-row input{
+    flex:1;
+    background:rgba(255,255,255,.045);
+    border:1px solid var(--line2);
+    color:var(--text);
+    font-family:inherit;
+    font-size:14.5px;
+    padding:11px 14px;
+    border-radius:6px;
+    outline:none;
+    transition:.18s;
+  }
+  .input-row input:focus{
+    border-color:var(--gold);
+    background:rgba(201,168,106,.06);
+  }
+  .input-row input::placeholder{color:var(--dim)}
+  .send{
+    background:var(--gold);
+    color:#16120a;
+    border:none;
+    font-family:inherit;
+    font-weight:600;
+    font-size:14px;
+    padding:11px 22px;
+    border-radius:6px;
+    cursor:pointer;
+    letter-spacing:1px;
+  }
+  .send:hover{background:#d8b77a}
+
+  .quick{
+    display:flex;
+    gap:8px;
+    margin-top:10px;
+    flex-wrap:wrap;
+  }
+  .quick button{
+    background:transparent;
+    border:1px solid var(--line2);
+    color:var(--muted);
+    font-family:inherit;
+    font-size:12px;
+    padding:5px 11px;
+    border-radius:4px;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .quick button:hover{
+    border-color:var(--gold);
+    color:var(--gold);
+  }
+  .hint-line{
+    margin-top:9px;
+    font-size:11.5px;
+    color:var(--dim);
+  }
+
+  /* 右侧极简HUD */
+  .side{
+    padding:20px 20px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    background:rgba(0,0,0,.22);
+    overflow-y:auto;
+  }
+  .char-top{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .avatar{
+    width:42px;height:42px;border-radius:8px;
+    background:linear-gradient(135deg,#3b485c,#232c3a);
+    border:1px solid var(--line2);
+    display:flex;align-items:center;justify-content:center;
+    font-size:18px;color:var(--gold);font-weight:600;
+  }
+  .char-name{font-size:16px;font-weight:600;color:#eef2f7}
+  .char-realm{font-size:12px;color:var(--muted);margin-top:2px}
+
+  .vital{margin-top:4px}
+  .vital-head{
+    display:flex;justify-content:space-between;
+    font-size:12px;color:var(--muted);margin-bottom:4px;
+  }
+  .vital-head b{color:var(--text);font-weight:500}
+  .bar{height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden}
+  .bar > i{display:block;height:100%;border-radius:3px}
+  .bar.hp > i{background:linear-gradient(90deg,#a94c40,#d87564);width:60%}
+  .bar.cult > i{background:linear-gradient(90deg,#587fa9,#85b2e2);width:0%}
+
+  .mini-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  }
+  .mini{
+    background:rgba(255,255,255,.03);
+    border:1px solid var(--line);
+    border-radius:5px;padding:7px 9px;
+    font-size:11.5px;color:var(--muted);
+  }
+  .mini b{display:block;color:var(--text);font-size:13px;font-weight:500;margin-top:2px}
+
+  .condition{
+    display:inline-block;
+    font-size:12px;
+    color:var(--blood);
+    background:rgba(200,107,90,.12);
+    border:1px solid rgba(200,107,90,.35);
+    padding:2px 9px;
+    border-radius:999px;
+  }
+
+  .section-title{
+    font-size:11px;
+    letter-spacing:2px;
+    color:var(--dim);
+    margin-bottom:8px;
+  }
+  .npc-line{
+    font-size:12.5px;
+    color:var(--muted);
+    padding:7px 10px;
+    border:1px solid var(--line);
+    border-radius:5px;
+    background:rgba(255,255,255,.02);
+    margin-bottom:7px;
+  }
+  .npc-line b{color:var(--text);font-weight:500}
+
+  .foot-note{
+    margin-top:auto;
+    font-size:11px;
+    color:var(--dim);
+    border-top:1px solid var(--line);
+    padding-top:10px;
+  }
+
+  @media(max-width:900px){
+    .app{grid-template-columns:1fr}
+    .side{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 主叙事区 -->
+  <main class="main">
+    <header class="scene-head">
+      <div>
+        <div class="loc">新 手 村 · 破 旧 土 屋</div>
+        <div class="title">门外的人</div>
+        <div class="sub" id="sceneSub">血腥味还没散，门板已经被踹得发颤。</div>
+      </div>
+      <div class="head-right">
+        <b id="pressureText">门外：赵屠正在逼近</b>
+        陈平 · 炼气一层
+      </div>
+    </header>
+
+    <section class="story" id="story">
+      <div class="entry memory">
+        记忆碎片像碎瓷一样扎进脑海：踹门声、争辩声、后脑撞上桌角——最后是苏晚被拽开的手。
+      </div>
+      <div class="entry scene">
+        你猛地睁眼，胸口像被铁锤砸过，喉咙里全是血腥味。土屋里光线昏暗，墙角堆着破旧药篓。苏晚背抵土墙，手里攥着半块湿布，脸色惨白地看着你。
+      </div>
+      <div class="entry npc">
+        <span class="who">苏晚</span>“……你刚才明明没气了……”她声音发颤，随即压低，“门外脚步声折回来了，是赵屠带人！你快起来！”
+      </div>
+      <div class="entry urgent">
+        门板被一脚踹得震响，尘土簌簌落下。赵屠粗哑的声音隔着门传进来：
+      </div>
+      <div class="entry npc zhao">
+        <span class="who">赵屠</span>“陈平！别给老子装死！三十灵石，今天连本带利。钱、地契，还是你婆娘——自己选！”
+      </div>
+    </section>
+
+    <div class="present">
+      <div class="presence"><b>苏晚</b> · 妻子 · 惊惧未定</div>
+      <div class="presence"><b>门外</b> · 赵屠、赵大、赵二</div>
+    </div>
+
+    <section class="composer">
+      <div class="input-row">
+        <input id="actionInput" type="text" placeholder="输入你想做的动作或想说的话……" autocomplete="off">
+        <button class="send" id="sendBtn">行 动</button>
+      </div>
+      <div class="quick">
+        <button data-q="环顾四周">环顾四周</button>
+        <button data-q="看向苏晚">看向苏晚</button>
+        <button data-q="凝神细听门外">凝神细听门外</button>
+      </div>
+      <div class="hint-line">没有固定选项。翻找、问话、合计、动手、拖延、逃跑，都由你直接输入。</div>
+    </section>
+  </main>
+
+  <!-- 右侧极简HUD -->
+  <aside class="side">
+    <div class="char-top">
+      <div class="avatar">陈</div>
+      <div>
+        <div class="char-name">陈平</div>
+        <div class="char-realm">炼气一层 · 重伤初醒</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="vital">
+        <div class="vital-head"><span>气血</span><b id="hpText">60 / 100</b></div>
+        <div class="bar hp"><i id="hpBar"></i></div>
+      </div>
+      <div class="vital" style="margin-top:10px">
+        <div class="vital-head"><span>修为</span><b>0 / 100</b></div>
+        <div class="bar cult"><i></i></div>
+      </div>
+    </div>
+
+    <div class="mini-grid">
+      <div class="mini">灵石<b id="stoneText">20</b></div>
+      <div class="mini">金手指<b>未觉醒</b></div>
+    </div>
+
+    <div>
+      <span class="condition" id="conditionChip">重伤初醒</span>
+    </div>
+
+    <div>
+      <div class="section-title">当前在场</div>
+      <div class="npc-line"><b>苏晚</b> · 妻子 · 背抵土墙，攥着湿布</div>
+      <div class="npc-line" id="doorLine"><b>门外</b> · 赵屠与两个泼皮</div>
+    </div>
+
+    <div class="foot-note">
+      状态来自后端权威库。<br>
+      线索与底牌不会自动列在界面上，需要你自己试探、搜找、问出来。
+    </div>
+  </aside>
+</div>
+
+<script>
+  const story = document.getElementById('story');
+  const input = document.getElementById('actionInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const hpText = document.getElementById('hpText');
+  const hpBar = document.getElementById('hpBar');
+  const stoneText = document.getElementById('stoneText');
+  const conditionChip = document.getElementById('conditionChip');
+  const pressureText = document.getElementById('pressureText');
+  const sceneSub = document.getElementById('sceneSub');
+  const doorLine = document.getElementById('doorLine');
+
+  const state = {
+    hp: 60,
+    stones: 20,
+    patience: 3,
+    zhaoState: 'outside', // outside | inside_debt | demand_wife | three_days | wounded | dead | fled
+    foundHidden: false,
+    hasDeed: false,
+    askedSuwanPlan: false,
+    knowsWeapon: false,
+    conspiracy: false,
+    knowsWeakness: false,
+    turn: 0,
+    ended: false
+  };
+
+  function esc(s){
+    return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function add(cls, html){
+    const div = document.createElement('div');
+    div.className = 'entry ' + cls;
+    div.innerHTML = html;
+    story.appendChild(div);
+    story.scrollTop = story.scrollHeight;
+  }
+
+  function updateHUD(){
+    hpText.textContent = `${state.hp} / 100`;
+    hpBar.style.width = Math.max(0, Math.min(100, state.hp)) + '%';
+    stoneText.textContent = state.stones;
+
+    if(state.hp <= 30){
+      conditionChip.textContent = '濒死重伤';
+      conditionChip.style.color = '#ff8a7a';
+    } else if(state.hp < 100){
+      conditionChip.textContent = '重伤初醒';
+    } else {
+      conditionChip.textContent = '轻伤';
+    }
+
+    if(state.zhaoState === 'outside'){
+      pressureText.textContent = state.patience >= 3
+        ? '门外：赵屠正在逼近'
+        : state.patience === 2
+        ? '门外：门板又被踹了一脚'
+        : '门外：赵屠快要失去耐心';
+      doorLine.innerHTML = '<b>门外</b> · 赵屠与两个泼皮';
+    } else if(state.zhaoState === 'inside_debt' || state.zhaoState === 'demand_wife'){
+      pressureText.textContent = '赵屠已进屋逼债';
+      doorLine.innerHTML = '<b>屋内</b> · 赵屠堵在门边';
+    } else if(state.zhaoState === 'three_days'){
+      pressureText.textContent = '赵屠当面逼迫苏晚';
+      doorLine.innerHTML = '<b>屋内</b> · 赵屠与打手';
+    } else if(state.zhaoState === 'wounded'){
+      pressureText.textContent = '赵屠左肋受创，局面松动';
+      doorLine.innerHTML = '<b>屋内</b> · 赵屠负伤后退';
+    } else if(state.zhaoState === 'dead'){
+      pressureText.textContent = '赵屠已倒';
+      doorLine.innerHTML = '<b>屋内</b> · 赵屠倒地，赵大赵二慌乱';
+    } else if(state.zhaoState === 'fled'){
+      pressureText.textContent = '已脱离土屋';
+      doorLine.innerHTML = '<b>村路</b> · 夜色与追赶声';
+    }
+  }
+
+  function pressureTick(){
+    if(state.ended) return;
+    if(state.zhaoState === 'outside'){
+      state.patience--;
+      if(state.patience <= 2 && state.patience > 0){
+        add('urgent', '赵屠在门外骂了一声，靴底重重碾在门槛上：“磨蹭什么？老子数到三！”');
+      }
+      if(state.patience <= 0){
+        state.zhaoState = 'inside_debt';
+        state.hp = Math.max(15, state.hp - 12);
+        add('scene', '“砰”的一声，破木门被一脚踹开。赵屠带着赵大、赵二闯进来，屋里顿时挤满酒气与汗臭。他扫了一眼床边的血迹，又盯住苏晚。');
+        add('npc zhao', '<span class="who">赵屠</span>“没死透啊？命挺硬。钱呢？三十灵石，连本带利。拿不出来，就按手印把地和房子抵了。”');
+      }
+    } else if(state.zhaoState === 'inside_debt' || state.zhaoState === 'demand_wife'){
+      if(state.turn > 0 && state.turn % 2 === 0){
+        add('urgent', '赵屠的耐心在肉眼可见地耗尽，赵大已经伸手按住了门闩，堵死退路。');
+      }
+    }
+    updateHUD();
+  }
+
+  function handleText(raw){
+    if(state.ended) {
+      add('sys', '此局已经落定。刷新页面可重新开始。');
+      return;
+    }
+    const t = raw.trim();
+    if(!t) return;
+
+    add('action', esc(t));
+    state.turn++;
+
+    // 1. 无关闲聊：苏晚催促，并耗时间
+    if(/(多大|年龄|岁|你叫什么|这是哪|哪个村|赵屠是谁|今年)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('npc', '<span class="who">苏晚</span>“都什么时候了还问这个！我二十二……赵屠是镇上放印子钱的屠户，炼气二层，带两个泼皮。他就在门外，你再不想法子，门就要被踹开了！”');
+        pressureTick();
+      } else {
+        add('npc', '<span class="who">苏晚</span>“别问这些了……他就在眼前，你先顾命吧！”');
+      }
+      return;
+    }
+
+    // 2. 搜屋子 / 灶台暗格
+    if(/(翻|搜|找|暗格|灶台|木箱|屋里有什么|搜刮|摸一摸)/.test(t)){
+      if(!state.foundHidden){
+        state.foundHidden = true;
+        state.hasDeed = true;
+        state.stones += 10;
+        add('scene', '你在灶台后头的松砖下摸到一个油布包：里面是陈平藏下的祖屋地契，还有十块碎灵石。油布上有旧汗味，显然原主一直防着这一天。');
+        updateHUD();
+      } else {
+        add('scene', '屋里能翻的地方不多。灶台暗格已经空了，破木箱里只有几件旧衣和半袋粗粮。');
+      }
+      pressureTick();
+      return;
+    }
+
+    // 3. 观察苏晚 / 问办法 / 发现短刃与草药
+    if(/(苏晚|苏婉|妻子|婆娘|袖|短刃|刀|剪|草药|毒|怎么办|想法|有没有办法|看她)/.test(t)){
+      if(/(合计|假意|顺从|装|骗|引|演戏|配合)/.test(t)){
+        state.conspiracy = true;
+        state.knowsWeapon = true;
+        add('npc', '<span class="who">苏晚</span>她咬了咬唇，声音压得极低：“你是说……先顺着他，引他近身再动手？我袖里藏着剪药的短刃，还有半包迷魂草粉。只要你别真把我交出去，我敢试。”');
+        add('scene', '苏晚的手在袖口停了一下，那里确实有硬物轮廓。她看你的眼神里多了半分惊疑，也多了半分狠劲。');
+        pressureTick();
+        return;
+      }
+
+      if(/(武器|家伙|刀|剪|草药|毒|有办法|怎么办|能做什么)/.test(t) || state.askedSuwanPlan){
+        state.askedSuwanPlan = true;
+        state.knowsWeapon = true;
+        add('npc', '<span class="who">苏晚</span>“我出身药户，认得些草药。袖里还藏了把剪药的短刃……真被逼到绝路，能顶一下。可赵屠是炼气二层，硬拼未必讨得了好。”');
+        pressureTick();
+        return;
+      }
+
+      state.askedSuwanPlan = true;
+      add('npc', '<span class="who">苏晚</span>她警惕地打量你：“你说话……不太像刚才的陈平。算了，现在顾不得这个。赵屠要的是地和这个家，不会善罢甘休。你有什么打算？”');
+      pressureTick();
+      return;
+    }
+
+    // 4. 残魂 / 回忆 / 弱点
+    if(/(残魂|记忆|回忆|弱点|旧伤|左肋|感应|原主)/.test(t)){
+      state.knowsWeakness = true;
+      add('memory', '残魂在识海里猛地一撞。模糊画面钉在赵屠挥拳那瞬：他左肋总下意识往里收，像护着一处旧伤。');
+      add('scene', '一阵刺痛从太阳穴散开，原主的愤怒和恐惧同时涌上来，又被你硬压回去。');
+      pressureTick();
+      return;
+    }
+
+    // 5. 给钱 / 交灵石
+    if(/(给钱|交钱|灵石|还债|还钱|宽限|抵债|交出去)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('scene', '你隔着门应声，说愿意凑钱。门闩刚挪开一条缝，赵屠就侧身挤了进来，赵大赵二跟着堵住门口。');
+        state.zhaoState = 'inside_debt';
+      }
+      if(state.stones >= 30){
+        state.stones -= 30;
+        updateHUD();
+        add('npc zhao', '<span class="who">赵屠</span>他掂了掂灵石，咧嘴笑了：“钱是清了。可你陈平耽误老子这么久，利息怎么算？”他目光越过你，落在苏晚身上，“让你婆娘今晚去我那儿坐坐，陪一晚，这事儿就算揭过。”');
+        state.zhaoState = 'demand_wife';
+      } else {
+        add('npc zhao', '<span class="who">赵屠</span>“就这点碎石头？打发叫花子呢！”他脸色一沉，“差得远。要么按手印把地契交出来，要么让你婆娘抵。”');
+      }
+      pressureTick();
+      return;
+    }
+
+    // 6. 反抗 / 偷袭 / 动手
+    if(/(杀|打|拼|偷袭|动手|刺|砍|砸|撞|踹|咬|先下手|硬刚)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('scene', '你猛地拉开门冲出去。门外赵大反应不慢，横臂一挡，赵屠已经退开半步，狞笑着抬脚踹在你胸口。');
+        state.hp = Math.max(10, state.hp - 25);
+        state.zhaoState = 'inside_debt';
+        add('npc zhao', '<span class="who">赵屠</span>“还敢动手？给我按住了！”');
+        updateHUD();
+        return;
+      }
+
+      const prepared = state.knowsWeakness && (state.knowsWeapon || state.conspiracy);
+      if(prepared){
+        if(state.zhaoState !== 'demand_wife' && state.zhaoState !== 'three_days' && state.zhaoState !== 'inside_debt'){
+          add('scene', '赵屠已经有了防备，这一击没能贴近要害。');
+          pressureTick();
+          return;
+        }
+        state.zhaoState = 'dead';
+        add('scene', '你借着苏晚递来的短刃，矮身欺近，刀尖精准扎向赵屠左肋那处旧伤。赵屠闷哼一声，力气瞬间泄了半截。苏晚咬牙把迷魂草粉迎面撒出，赵大赵二呛得后退。你顺势补上一击，赵屠重重倒在门槛边，眼里的凶光慢慢散了。');
+        add('urgent', '屋里骤然一静。赵大赵二对视一眼，一个去扶赵屠，一个转身就往门外跑，嘴里嚷着：“杀人了！陈平杀人了！”');
+        add('sys', '打脸落地（有见证者）：赵屠伏诛。赵大逃脱报信，后续追杀与村中舆论将在世界节拍中继续推演。');
+        state.ended = true;
+        updateHUD();
+        return;
+      }
+
+      if(state.knowsWeakness && !state.knowsWeapon){
+        state.hp = Math.max(10, state.hp - 20);
+        add('scene', '你拼命朝赵屠左肋撞去，确实撞得他闷哼后退，但他炼气二层的体魄压过来，反手一拳砸在你肩头。气血翻涌，你差点跪倒。');
+        add('npc zhao', '<span class="who">赵屠</span>“知道老子旧伤？可惜你没那个本事！”');
+        updateHUD();
+        pressureTick();
+        return;
+      }
+
+      state.hp = Math.max(5, state.hp - 30);
+      add('scene', '你赤手空拳扑上去，被赵屠侧身避开，一脚踹翻在地。胸口剧痛，嘴里泛起血腥味。苏晚惊叫一声，却被赵大拦在一旁。');
+      add('npc zhao', '<span class="who">赵屠</span>“废物一个，也敢跟老子动手？”');
+      updateHUD();
+      pressureTick();
+      return;
+    }
+
+    // 7. 假意顺从 / 忍让
+    if(/(忍|顺从|答应|让给她|陪一晚|再陪|交苏晚|不反抗|装孙子)/.test(t)){
+      if(state.zhaoState === 'demand_wife' || state.zhaoState === 'inside_debt'){
+        state.zhaoState = 'three_days';
+        add('npc zhao', '<span class="who">赵屠</span>“算你识相。”他走过去，当着你的面捏住苏晚的下巴，另一只手顺着她脸侧往下滑，“一晚不够。再陪老子三天。”');
+        add('scene', '苏晚僵在原地，眼神从赵屠脸上移到你身上。她在等你的反应。');
+        if(state.conspiracy){
+          add('sys', '你与苏晚的暗线仍在：她会伺机配合，但赵屠尚未完全放松警惕。');
+        }
+        pressureTick();
+        return;
+      }
+      add('scene', '你压下怒气没有顶嘴。赵屠冷笑着逼近半步，显然不打算就此罢休。');
+      pressureTick();
+      return;
+    }
+
+    // 8. 逃跑
+    if(/(逃|跑|翻窗|后门|石伯|路引|带她走)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('scene', '你拉起苏晚想从后窗翻出去。可赵大已经在屋后守着，听见动静立刻吆喝起来：“想跑？”');
+        state.hp = Math.max(10, state.hp - 15);
+        state.zhaoState = 'inside_debt';
+        add('npc zhao', '<span class="who">赵屠</span>“跑什么？把门堵死！”');
+        updateHUD();
+        return;
+      }
+      if(state.conspiracy){
+        state.zhaoState = 'fled';
+        add('scene', '趁赵大赵二去扶赵屠的空当，你拉着苏晚从后窗翻出去，沿着屋后土沟往村口跑。夜色里，石伯巡夜的梆子声远远传来。');
+        add('sys', '你选择了脱身：土屋、地契与赵屠的怒火会留在身后继续推演。');
+        state.ended = true;
+        updateHUD();
+        return;
+      }
+      add('scene', '门口被赵大赵二堵死，后窗又被杂物卡住。你刚一动，就被赵屠察觉。');
+      add('npc zhao', '<span class="who">赵屠</span>“想跑？今天谁也走不了。”');
+      pressureTick();
+      return;
+    }
+
+    // 9. 装死 / 拖延
+    if(/(装死|装晕|躺下|拖延|数到三|等|磨蹭)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('scene', '你放慢呼吸装作还没缓过来，指望门外的赵屠自己走。可门板很快又被踹了一脚，木屑飞溅。');
+        add('npc zhao', '<span class="who">赵屠</span>“装什么死？老子数到三，不开门就拆了你这破屋！”');
+        state.patience = Math.min(state.patience, 1);
+        pressureTick();
+        return;
+      }
+      add('scene', '你试图拖延，赵屠却不耐烦地一挥手，赵大已经上前半步。');
+      pressureTick();
+      return;
+    }
+
+    // 10. 通用观察 / 倾听
+    if(/(观察|环顾|四周|看|听|门外|细听|感应)/.test(t)){
+      if(state.zhaoState === 'outside'){
+        add('scene', '土屋不大：一张破木床、一口灶台、墙角药篓。门板不算结实，门闩已经裂了缝。门外至少三双脚步，赵屠的嗓门最粗，两个泼皮在低声笑。');
+      } else {
+        add('scene', '赵屠站在门边，赵大堵着退路，赵二眼神飘忽。苏晚站在墙角，手藏在袖中，呼吸很轻。');
+      }
+      pressureTick();
+      return;
+    }
+
+    // 11. 打坐修炼
+    if(/(打坐|吐纳|修炼|练功|引气)/.test(t)){
+      add('scene', '门外杀机迫在眉睫，气血翻涌，你根本静不下心吐纳。强行引气只会让胸口伤势更重。');
+      pressureTick();
+      return;
+    }
+
+    // 12. 兜底：世界里能接住，但不自动给攻略
+    add('scene', '你的举动落在这间逼仄土屋里。苏晚紧张地看着你，门外脚步声没有远去，赵屠还在等一个答复。');
+    pressureTick();
+  }
+
+  sendBtn.onclick = () => {
+    handleText(input.value);
+    input.value = '';
+    input.focus();
+  };
+  input.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){
+      handleText(input.value);
+      input.value = '';
+    }
+  });
+
+  document.querySelectorAll('.quick button').forEach(btn => {
+    btn.onclick = () => {
+      handleText(btn.dataset.q);
+    };
+  });
+
+  updateHUD();
+  input.focus();
+</script>
+</body>
+</html>
