@@ -44,6 +44,9 @@ const seenEventIds = new Set()
 const lastEventId = ref(0)
 const selectedNpcId = ref('')
 const draft = ref('')
+const observedDetails = ref({})
+const localDiscovery = ref({})
+const npcDetailLoading = ref(false)
 
 const loading = ref(false)
 const loaded = ref(false)
@@ -69,6 +72,7 @@ let loadGeneration = 0
 let localEntrySeq = 0
 let talkAttempt = null
 let narrowMedia = null
+let detailGeneration = 0
 
 const npcs = computed(() => (Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []))
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
@@ -77,6 +81,16 @@ const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
+
+function discoveryStage(npc) {
+  if (!npc) return 'none'
+  return localDiscovery.value[npc.id] || npc.discovery || 'none'
+}
+
+const selectedNpcStage = computed(() => discoveryStage(selectedNpc.value))
+const selectedNpcDetail = computed(() =>
+  selectedNpc.value ? observedDetails.value[selectedNpc.value.id] || null : null,
+)
 
 function nowLabel() {
   const date = new Date()
@@ -146,6 +160,10 @@ function resetStoryState() {
   lastEventId.value = 0
   selectedNpcId.value = ''
   draft.value = ''
+  observedDetails.value = {}
+  localDiscovery.value = {}
+  npcDetailLoading.value = false
+  detailGeneration += 1
   clearNotice()
   syncError.value = ''
   syncAt.value = ''
@@ -153,6 +171,32 @@ function resetStoryState() {
   stateRefreshNeeded = false
   localEntrySeq = 0
 }
+
+async function ensureSelectedNpcDetail() {
+  const npc = selectedNpc.value
+  const pid = playerId.value
+  if (!npc || !pid) return
+  if (discoveryStage(npc) !== 'observed') return
+  if (observedDetails.value[npc.id]) return
+  const gen = ++detailGeneration
+  npcDetailLoading.value = true
+  try {
+    const result = await inspectNpc(pid, npc.id)
+    if (gen !== detailGeneration || pid !== playerId.value) return
+    observedDetails.value = { ...observedDetails.value, [npc.id]: result }
+  } catch {
+    // 静默失败：卡片退回名字 + 动作，不影响场景
+  } finally {
+    if (gen === detailGeneration) npcDetailLoading.value = false
+  }
+}
+
+watch(
+  [selectedNpcId, playerId, () => selectedNpc.value?.discovery],
+  () => {
+    ensureSelectedNpcDetail()
+  },
+)
 
 function ensureSelection() {
   const list = npcs.value
@@ -550,6 +594,8 @@ async function performInspect(npc) {
   try {
     const result = await inspectNpc(pid, npc.id)
     if (pid !== playerId.value) return
+    observedDetails.value = { ...observedDetails.value, [npc.id]: result }
+    localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'observed' }
     const lines = Array.isArray(result?.lines)
       ? result.lines.map((line) => String(line ?? '').trim()).filter(Boolean)
       : []
@@ -623,6 +669,9 @@ async function sendTalk(text) {
   try {
     const result = await talkToNpc(pid, npc.id, content, key)
     if (pid !== playerId.value) return
+    if (discoveryStage(npc) !== 'observed') {
+      localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'met' }
+    }
     const reply =
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
@@ -901,6 +950,10 @@ onBeforeUnmount(() => {
           :player="player"
           :panel="panel"
           :npcs="npcs"
+          :selected-npc="selectedNpc"
+          :npc-stage="selectedNpcStage"
+          :npc-detail="selectedNpcDetail"
+          :npc-detail-loading="npcDetailLoading"
           :world-activity="worldActivity"
           :sync-at="syncAt"
           :syncing="syncing || loading"

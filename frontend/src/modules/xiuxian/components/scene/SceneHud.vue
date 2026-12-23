@@ -1,10 +1,15 @@
 <script setup>
 import { computed, ref } from 'vue'
+import SceneNpcCard from './SceneNpcCard.vue'
 
 const props = defineProps({
   player: { type: Object, default: null },
   panel: { type: Object, default: null },
   npcs: { type: Array, default: () => [] },
+  selectedNpc: { type: Object, default: null },
+  npcStage: { type: String, default: 'none' },
+  npcDetail: { type: Object, default: null },
+  npcDetailLoading: { type: Boolean, default: false },
   worldActivity: { type: Array, default: () => [] },
   syncAt: { type: String, default: '' },
   syncing: { type: Boolean, default: false },
@@ -221,6 +226,13 @@ const drawerRows = computed(() => {
     >
       {{ drawerOpen ? '收起修士面板' : '展开修士面板（原始状态投影）' }}
     </button>
+
+    <SceneNpcCard
+      :npc="selectedNpc"
+      :stage="npcStage"
+      :detail="npcDetail"
+      :loading="npcDetailLoading"
+    />
 
     <div v-show="drawerOpen" id="scene-raw-drawer" class="scene-panel-drawer">
       <p v-for="row in drawerRows" :key="row.key" class="scene-drawer-row">
