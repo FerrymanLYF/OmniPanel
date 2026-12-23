@@ -279,7 +279,7 @@ function describeEvent(event, npcMap) {
       return { kind: 'world', text: `你结束了对${name}的魂穿，回归原生。` }
 
     case 'worry_change': {
-      if (payload.reason === 'self' && asText(payload.text)) {
+      if (asText(payload.text)) {
         return { kind: 'world', text: asText(payload.text) }
       }
       return { kind: 'world', text: `${name}的心事有了着落。` }
