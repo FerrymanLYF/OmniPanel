@@ -347,59 +347,152 @@ def load_possession() -> dict:
     return config
 
 
-def _validate_worry_node(node: dict, label: str) -> None:
+def _require_number(
+    payload: dict, field: str, filename: str, index: int, minimum: float = 0.0
+) -> float:
+    value = payload.get(field)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ContentConfigError(f"内容配置 {filename} 第 {index} 项 {field} 应为数字")
+    if value < minimum:
+        raise ContentConfigError(
+            f"内容配置 {filename} 第 {index} 项 {field} 不得小于 {minimum}"
+        )
+    return float(value)
+
+
+def _validate_worry_template(
+    node: dict, index: int, npc_ids: set[str], item_ids: set[str]
+) -> tuple[str, str]:
     if not isinstance(node, dict):
-        raise ContentConfigError(f"内容配置 worries.json {label} 应为对象")
-    for field in ("key", "title", "hint", "stress"):
-        _require_str(node, field, "worries.json", 0)
-    if "self_handle_ticks" in node:
-        _require_int(node, "self_handle_ticks", "worries.json", 0, minimum=0)
-
-
-def load_worries() -> list[dict]:
-    """加载并校验 NPC 挂念配置：每位 NPC 仅一条初始挂念，引用的 NPC 与物品必须存在。"""
-    entries = _require_list("worries.json", _read_json("worries.json"))
-    npc_ids = {entry["id"] for entry in load_npcs()}
-    item_ids = {entry["id"] for entry in load_items()}
-    seen_npcs: set[str] = set()
-    for index, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            raise ContentConfigError(f"内容配置 worries.json 第 {index} 项应为对象")
-        npc_id = _require_str(entry, "npc_id", "worries.json", index)
-        if npc_id not in npc_ids:
-            raise ContentConfigError(f"内容配置 worries.json 引用了未定义 NPC：{npc_id}")
-        if npc_id in seen_npcs:
-            raise ContentConfigError(f"内容配置 worries.json NPC 重复：{npc_id}")
-        seen_npcs.add(npc_id)
-        _validate_worry_node(entry, npc_id)
-        accepts = entry.get("accepts", [])
-        if not isinstance(accepts, list):
-            raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 应为数组")
-        for row in accepts:
-            if not isinstance(row, dict):
-                raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 项应为对象")
-            item_id = _require_str(row, "item_id", "worries.json", index)
-            if item_id not in item_ids:
-                raise ContentConfigError(
-                    f"内容配置 worries.json {npc_id} 引用了未定义物品：{item_id}"
-                )
-            delta = row.get("relation_delta", 0)
-            if not isinstance(delta, int) or isinstance(delta, bool) or delta < 0:
-                raise ContentConfigError(
-                    f"内容配置 worries.json {npc_id} 的 relation_delta 应为非负整数"
-                )
-        for field in ("next", "self_handled_next"):
-            if entry.get(field) is not None:
-                _validate_worry_node(entry[field], f"{npc_id}.{field}")
-        if "self_handle_ticks" in entry:
-            _require_int(entry, "self_handle_ticks", "worries.json", index, minimum=0)
-        if "self_handled_event" in entry and not isinstance(
-            entry["self_handled_event"], str
+        raise ContentConfigError(f"内容配置 worries.json 第 {index} 条挂念应为对象")
+    npc_id = _require_str(node, "npc_id", "worries.json", index)
+    if npc_id not in npc_ids:
+        raise ContentConfigError(f"内容配置 worries.json 引用了未定义 NPC：{npc_id}")
+    for field in ("key", "drive_key", "title", "hint", "stress"):
+        _require_str(node, field, "worries.json", index)
+    urgency = node.get("urgency", 50)
+    if isinstance(urgency, bool) or not isinstance(urgency, int) or not 0 <= urgency <= 100:
+        raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 urgency 应为 0–100 整数")
+    _require_int(node, "urgency_per_tick", "worries.json", index, minimum=0)
+    accepts = node.get("accepts", [])
+    if not isinstance(accepts, list):
+        raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 应为数组")
+    for row in accepts:
+        if not isinstance(row, dict):
+            raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 项应为对象")
+        item_id = _require_str(row, "item_id", "worries.json", index)
+        if item_id not in item_ids:
+            raise ContentConfigError(
+                f"内容配置 worries.json {npc_id} 引用了未定义物品：{item_id}"
+            )
+        delta = row.get("relation_delta", 0)
+        if not isinstance(delta, int) or isinstance(delta, bool) or delta < 0:
+            raise ContentConfigError(
+                f"内容配置 worries.json {npc_id} 的 relation_delta 应为非负整数"
+            )
+    for field in ("on_resolved", "on_self_handled"):
+        if field in node and (
+            not isinstance(node[field], str) or not node[field].strip()
         ):
             raise ContentConfigError(
-                f"内容配置 worries.json {npc_id} 的 self_handled_event 应为字符串"
+                f"内容配置 worries.json {npc_id} 的 {field} 应为非空字符串"
             )
-    return entries
+    return npc_id, str(node["key"])
+
+
+def load_worries() -> dict:
+    """加载并校验挂念演化配置：固定层（驱力/模板/转换规则/张力阈值）+ 初始挂念映射。"""
+    payload = _read_json("worries.json")
+    if not isinstance(payload, dict):
+        raise ContentConfigError("内容配置 worries.json 应为对象")
+    npc_ids = {entry["id"] for entry in load_npcs()}
+    item_ids = {entry["id"] for entry in load_items()}
+
+    threshold = payload.get("tension_threshold", 0.35)
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or threshold <= 0:
+        raise ContentConfigError("内容配置 worries.json 的 tension_threshold 应为正数")
+
+    drives = _require_list("worries.json", payload.get("drives"))
+    drive_keys: set[tuple[str, str]] = set()
+    for index, drive in enumerate(drives):
+        if not isinstance(drive, dict):
+            raise ContentConfigError(f"内容配置 worries.json 第 {index} 条驱力应为对象")
+        npc_id = _require_str(drive, "npc_id", "worries.json", index)
+        if npc_id not in npc_ids:
+            raise ContentConfigError(f"内容配置 worries.json 驱力引用了未定义 NPC：{npc_id}")
+        key = _require_str(drive, "key", "worries.json", index)
+        _require_str(drive, "label", "worries.json", index)
+        weight = _require_number(drive, "weight", "worries.json", index)
+        if weight > 1:
+            raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 weight 不得超过 1")
+        if (npc_id, key) in drive_keys:
+            raise ContentConfigError(f"内容配置 worries.json 驱力重复：{npc_id}.{key}")
+        drive_keys.add((npc_id, key))
+
+    templates = _require_list("worries.json", payload.get("worries"))
+    template_keys: set[tuple[str, str]] = set()
+    for index, node in enumerate(templates):
+        npc_id, key = _validate_worry_template(node, index, npc_ids, item_ids)
+        if (npc_id, key) in template_keys:
+            raise ContentConfigError(f"内容配置 worries.json 挂念模板重复：{npc_id}.{key}")
+        if (npc_id, str(node["drive_key"])) not in drive_keys:
+            raise ContentConfigError(
+                f"内容配置 worries.json {npc_id}.{key} 引用了未定义驱力：{node['drive_key']}"
+            )
+        template_keys.add((npc_id, key))
+
+    for node in templates:
+        npc_id, key = str(node["npc_id"]), str(node["key"])
+        for field in ("on_resolved", "on_self_handled"):
+            target = node.get(field)
+            if target and (npc_id, str(target)) not in template_keys:
+                raise ContentConfigError(
+                    f"内容配置 worries.json {npc_id}.{key} 的 {field} 引用了未定义挂念：{target}"
+                )
+
+    initial = payload.get("initial")
+    if not isinstance(initial, dict) or not initial:
+        raise ContentConfigError("内容配置 worries.json 的 initial 应为非空对象")
+    for npc_id, key in initial.items():
+        if npc_id not in npc_ids:
+            raise ContentConfigError(f"内容配置 worries.json initial 引用了未定义 NPC：{npc_id}")
+        if (npc_id, str(key)) not in template_keys:
+            raise ContentConfigError(
+                f"内容配置 worries.json initial 引用了未定义挂念：{npc_id}.{key}"
+            )
+
+    rules = payload.get("rules", [])
+    if not isinstance(rules, list):
+        raise ContentConfigError("内容配置 worries.json 的 rules 应为数组")
+    seen_rules: set[str] = set()
+    for index, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ContentConfigError(f"内容配置 worries.json 第 {index} 条规则应为对象")
+        rule_id = _require_str(rule, "id", "worries.json", index)
+        if rule_id in seen_rules:
+            raise ContentConfigError(f"内容配置 worries.json 规则 id 重复：{rule_id}")
+        seen_rules.add(rule_id)
+        _require_str(rule, "event", "worries.json", index)
+        target_npc = _require_str(rule, "target_npc", "worries.json", index)
+        if target_npc not in npc_ids:
+            raise ContentConfigError(f"内容配置 worries.json {rule_id} 目标 NPC 不存在：{target_npc}")
+        op = _require_str(rule, "op", "worries.json", index)
+        if op not in ("transfer", "worsen"):
+            raise ContentConfigError(f"内容配置 worries.json {rule_id} 的 op 仅支持 transfer/worsen")
+        to_worry = _require_str(rule, "to_worry", "worries.json", index)
+        if (target_npc, to_worry) not in template_keys:
+            raise ContentConfigError(
+                f"内容配置 worries.json {rule_id} 的 to_worry 未定义：{target_npc}.{to_worry}"
+            )
+        _require_str(rule, "text", "worries.json", index)
+        _require_number(rule, "severity", "worries.json", index)
+        _require_number(rule, "relation_coeff", "worries.json", index)
+        if "urgency_delta" in rule:
+            _require_int(rule, "urgency_delta", "worries.json", index, minimum=0)
+        if "match" in rule and not isinstance(rule["match"], dict):
+            raise ContentConfigError(f"内容配置 worries.json {rule_id} 的 match 应为对象")
+
+    return payload
 
 
 def validate_content() -> dict[str, int]:
@@ -412,7 +505,7 @@ def validate_content() -> dict[str, int]:
         "shops": len(load_shops()),
         "quests": len(load_quests()),
         "npcs": len(load_npcs()),
-        "worries": len(load_worries()),
+        "worries": len(load_worries()["worries"]),
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
         "cultivation_config": 1,

@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS npc_worries (
     hint TEXT NOT NULL DEFAULT '',
     stress TEXT NOT NULL DEFAULT '',
     stage TEXT NOT NULL DEFAULT 'active',
+    urgency INTEGER NOT NULL DEFAULT 50,
+    cause_event TEXT NOT NULL DEFAULT '',
     ticks_pending INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT ''
 );
@@ -210,6 +212,9 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("players", "spirit_stones", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "cultivation", "INTEGER NOT NULL DEFAULT 0"),
     # 人物权威设定与境界（内容配置提供，供 prompt 与观察接口引用）
+    # 挂念演化：张力（紧迫度）与来源事件
+    ("npc_worries", "urgency", "INTEGER NOT NULL DEFAULT 50"),
+    ("npc_worries", "cause_event", "TEXT NOT NULL DEFAULT ''"),
     ("npcs", "realm", "TEXT NOT NULL DEFAULT '炼气一层'"),
     ("npcs", "profile", "TEXT NOT NULL DEFAULT '{}'"),
     ("npcs", "hp", "INTEGER NOT NULL DEFAULT 100"),
@@ -603,15 +608,18 @@ class SqliteXiuxianRepository:
             connection.execute(
                 """
                 INSERT INTO npc_worries (
-                    npc_id, worry_key, title, hint, stress, stage, ticks_pending, updated_at
+                    npc_id, worry_key, title, hint, stress, stage,
+                    urgency, cause_event, ticks_pending, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(npc_id) DO UPDATE SET
                     worry_key = excluded.worry_key,
                     title = excluded.title,
                     hint = excluded.hint,
                     stress = excluded.stress,
                     stage = excluded.stage,
+                    urgency = excluded.urgency,
+                    cause_event = excluded.cause_event,
                     ticks_pending = excluded.ticks_pending,
                     updated_at = excluded.updated_at
                 """,
@@ -622,6 +630,8 @@ class SqliteXiuxianRepository:
                     worry.hint,
                     worry.stress,
                     worry.stage,
+                    worry.urgency,
+                    worry.cause_event,
                     worry.ticks_pending,
                     worry.updated_at or _now(),
                 ),
@@ -636,6 +646,8 @@ class SqliteXiuxianRepository:
             hint=row["hint"],
             stress=row["stress"],
             stage=row["stage"],
+            urgency=row["urgency"] if row["urgency"] is not None else 50,
+            cause_event=row["cause_event"] or "",
             ticks_pending=row["ticks_pending"],
             updated_at=row["updated_at"],
         )

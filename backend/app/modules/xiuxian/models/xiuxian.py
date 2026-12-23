@@ -63,6 +63,8 @@ class NpcWorry(BaseModel):
     hint: str = ""
     stress: str = ""
     stage: str = "active"
+    urgency: int = 50
+    cause_event: str = ""
     ticks_pending: int = 0
     updated_at: str = ""
 

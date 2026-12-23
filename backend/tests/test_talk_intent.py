@@ -25,7 +25,7 @@ from app.modules.xiuxian.services.quest_service import QuestService
 from app.modules.xiuxian.services.talk_intent import match_give_item
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
-from app.modules.xiuxian.services.worry_service import WorryService
+from app.modules.xiuxian.services.worry_service import WorryService, compute_tension
 
 
 class _BrokenNarrator:
@@ -69,12 +69,96 @@ def env(repository: SqliteXiuxianRepository) -> Env:
 
 
 def test_load_worries_content() -> None:
-    entries = {entry["npc_id"]: entry for entry in load_worries()}
-    assert set(entries) == {"npc_liuniang", "npc_qinghe", "npc_shibo"}
-    assert entries["npc_liuniang"]["key"] == "missing_blood_grass"
-    assert entries["npc_liuniang"]["self_handle_ticks"] == 20
-    assert entries["npc_liuniang"]["accepts"][0]["item_id"] == "item_spirit_herb"
-    assert entries["npc_liuniang"]["accepts"][0]["relation_delta"] == 5
+    config = load_worries()
+    assert config["tension_threshold"] == 0.35
+    assert len(config["drives"]) == 9
+    assert set(config["initial"]) == {"npc_liuniang", "npc_qinghe", "npc_shibo"}
+    assert len(config["rules"]) == 2
+    templates = {
+        (node["npc_id"], node["key"]): node for node in config["worries"]
+    }
+    grass = templates[("npc_liuniang", "missing_blood_grass")]
+    assert grass["self_handle_ticks"] == 20
+    assert grass["accepts"][0]["item_id"] == "item_spirit_herb"
+    assert grass["accepts"][0]["relation_delta"] == 5
+    assert grass["on_resolved"] == "qinghe_not_back"
+    assert grass["on_self_handled"] == "count_unsettled"
+    assert ("npc_liuniang", "investigate_qinghe") in templates
+    assert ("npc_liuniang", "village_unsafe_herbs") in templates
+
+
+def test_compute_tension_formula() -> None:
+    assert compute_tension(0.8, 0.9, 1.0, 85) == 0.612
+    assert compute_tension(0.5, 0.2, 1.0, 40) < 0.35
+    assert compute_tension(1.0, 1.0, 1.0, 100, satisfied=0.2) == 0.8
+
+
+def test_qinghe_death_transfers_liuniang_worry(env: Env) -> None:
+    env.events.emit(
+        "npc_death",
+        {"npc_id": "npc_qinghe", "name": "青禾", "killer_type": "player"},
+        player_id="player_default",
+    )
+    worry = env.worries.current("npc_liuniang")
+    assert worry["key"] == "investigate_qinghe"
+    assert worry["title"] == "青禾死得蹊跷，要问个明白"
+    assert worry["urgency"] == 85
+    assert worry["cause_event"] == "npc_death"
+    changes = [
+        e for e in env.repository.list_events() if e.type == "worry_change"
+    ]
+    assert len(changes) == 1
+    change = changes[0]
+    assert change.scope == "public"
+    assert change.payload["reason"] == "event:qinghe_death_transfer"
+    assert change.payload["from_key"] == "missing_blood_grass"
+    assert change.payload["to_key"] == "investigate_qinghe"
+    assert "柳娘听说青禾没了" in change.payload["text"]
+
+    # 重复同类事件不重复转移
+    env.events.emit("npc_death", {"npc_id": "npc_qinghe", "name": "青禾"})
+    assert env.worries.current("npc_liuniang")["key"] == "investigate_qinghe"
+    assert len([e for e in env.repository.list_events() if e.type == "worry_change"]) == 1
+
+
+def test_shibo_death_worsens_liuniang_worry(env: Env) -> None:
+    # 先由青禾之死把柳娘挂念推到高紧迫度
+    env.events.emit("npc_death", {"npc_id": "npc_qinghe", "name": "青禾"})
+    env.events.emit("npc_death", {"npc_id": "npc_shibo", "name": "石伯"})
+    worry = env.worries.current("npc_liuniang")
+    assert worry["key"] == "investigate_qinghe"
+    assert worry["urgency"] == 100
+    assert worry["cause_event"] == "npc_death"
+    changes = [
+        e for e in env.repository.list_events() if e.type == "worry_change"
+    ]
+    assert len(changes) == 2
+    assert changes[1].payload["reason"] == "event:shibo_death_worsen"
+    assert changes[1].payload["from_key"] == changes[1].payload["to_key"] == "investigate_qinghe"
+    assert "柳娘听说石伯也没了" in changes[1].payload["text"]
+
+    # 没有主挂念时，恶化规则转入候选挂念
+    fresh_repo = SqliteXiuxianRepository(
+        env.repository.db_path.with_name("worsen_idle.db")
+    )
+    NpcService(fresh_repo).ensure_seed()
+    fresh = Env(fresh_repo)
+    fresh.repository.save_npc_worry(
+        fresh.repository.get_npc_worry("npc_liuniang").model_copy(
+            update={"stage": "resolved"}
+        )
+    )
+    fresh.events.emit("npc_death", {"npc_id": "npc_shibo", "name": "石伯"})
+    assert fresh.worries.current("npc_liuniang")["key"] == "village_unsafe_herbs"
+
+
+def test_death_event_ignored_when_target_dead(env: Env) -> None:
+    npc = env.repository.get_npc("npc_liuniang")
+    assert npc is not None
+    npc.status = "dead"
+    env.repository.save_npc(npc)
+    env.events.emit("npc_death", {"npc_id": "npc_qinghe", "name": "青禾"})
+    assert env.worries.current("npc_liuniang")["key"] == "missing_blood_grass"
 
 
 def test_match_give_item_rules() -> None:
