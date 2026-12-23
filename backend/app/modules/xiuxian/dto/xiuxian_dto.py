@@ -289,6 +289,19 @@ class OpeningAckRequestDTO(BaseModel):
     player_id: str
 
 
+class WorldResetRequestDTO(BaseModel):
+    confirm: bool = False
+
+
+class WorldResetResultDTO(BaseModel):
+    ok: bool = True
+    message: str = ""
+    player_id: str = ""
+    player_name: str = ""
+    npc_count: int = 0
+    tick_seq: int = 0
+
+
 class DialogueDTO(BaseModel):
     id: int | None = None
     player_id: str

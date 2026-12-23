@@ -29,6 +29,7 @@ from app.modules.xiuxian.services.story_service import StoryService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeService
+from app.modules.xiuxian.services.world_reset_service import WorldResetService
 
 logger = logging.getLogger("app.core.container")
 
@@ -128,6 +129,12 @@ def get_story_service() -> StoryService:
     )
     service.sync_content()
     return service
+
+
+@lru_cache(maxsize=1)
+def get_world_reset_service() -> WorldResetService:
+    """在线世界重置：清空修仙世界库并重建 V3 初始开局。"""
+    return WorldResetService(get_xiuxian_repository(), get_event_service())
 
 
 @lru_cache(maxsize=1)

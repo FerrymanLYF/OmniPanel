@@ -28,6 +28,7 @@ from app.core.container import (
     get_talk_service,
     get_tick_service,
     get_trade_service,
+    get_world_reset_service,
 )
 from app.modules.xiuxian.dto.xiuxian_dto import (
     BreakthroughResultDTO,
@@ -69,6 +70,8 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     StoryActionRequestDTO,
     StoryActionResultDTO,
     StoryViewDTO,
+    WorldResetRequestDTO,
+    WorldResetResultDTO,
     TalkRequestDTO,
     TalkResultDTO,
     TradeRequestDTO,
@@ -104,6 +107,7 @@ from app.modules.xiuxian.services.story_service import StoryService
 from app.modules.xiuxian.services.talk_service import TalkError, TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeError, TradeService
+from app.modules.xiuxian.services.world_reset_service import WorldResetService
 
 router = APIRouter(prefix="/api/xiuxian", tags=["Xiuxian"])
 mvp_router = APIRouter(prefix="/api", tags=["Xiuxian MVP"])
@@ -349,6 +353,21 @@ def story_opening_ack(
     except KeyError as error:
         raise HTTPException(status_code=404, detail="玩家不存在") from error
     return Response(status_code=204)
+
+
+@mvp_router.post(
+    "/world/reset",
+    response_model=WorldResetResultDTO,
+    summary="重置新手村世界（清空全部存档并重建陈平开局，需 confirm=true 二次确认）",
+)
+def reset_world(
+    payload: WorldResetRequestDTO,
+    service: WorldResetService = Depends(get_world_reset_service),
+) -> WorldResetResultDTO:
+    if not payload.confirm:
+        raise HTTPException(status_code=400, detail="需要确认重置世界")
+    result = service.reset()
+    return WorldResetResultDTO(**result)
 
 
 @mvp_router.get(

@@ -361,6 +361,7 @@ class XiuxianRepository(Protocol):
         player_id: str | None = None,
     ) -> list[WorldEvent]: ...
     def latest_event_id(self) -> int: ...
+    def clear_world_data(self) -> None: ...
     def prune_events(
         self,
         keep_days: int = 7,
@@ -1531,6 +1532,39 @@ class SqliteXiuxianRepository:
                 "SELECT COALESCE(MAX(id), 0) AS max_id FROM world_events"
             ).fetchone()
         return int(row["max_id"])
+
+    def clear_world_data(self) -> None:
+        """清空修仙世界库全部业务表与自增序列（不含面板 JSON 数据）。"""
+        tables = (
+            "players",
+            "npcs",
+            "npc_worries",
+            "relations",
+            "dialogues",
+            "world_events",
+            "world_state",
+            "npc_observations",
+            "story_players",
+            "story_npcs",
+            "idempotency_keys",
+            "items",
+            "inventory",
+            "shop_stock",
+            "quests",
+            "player_quests",
+            "player_daily",
+            "golden_fingers",
+            "breakthrough_log",
+            "combats",
+            "possessions",
+        )
+        with self._cursor() as connection:
+            for table in tables:
+                connection.execute(f"DELETE FROM {table}")
+            try:
+                connection.execute("DELETE FROM sqlite_sequence")
+            except sqlite3.OperationalError:
+                pass
 
     # ------------------------------------------------------------------ 幂等
     def get_idempotent(self, key: str) -> dict | None:
