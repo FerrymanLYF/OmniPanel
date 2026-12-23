@@ -28,7 +28,7 @@ from app.modules.xiuxian.services.talk_intent import is_question, match_story_ac
         ("npc_shibo", "当众揭发赵屠", "expose_zhaotu", {}),
         ("npc_zhaotu", "收买赵大", "bribe_thug", {"target_npc_id": "npc_zhaoda"}),
         ("npc_zhaotu", "挑拨赵大赵二内讧", "provoke_thugs", {}),
-        ("npc_suwan", "我们合计一下", "collude_suwan", {}),
+        ("npc_suwan", "我们合计一下", "collude_suwan", {"plan": "feign_obey"}),
         ("npc_suwan", "我们合计一起逃出村", "collude_suwan", {"plan": "flee_with_player"}),
         ("npc_zhaotu", "偷袭赵屠", "ambush_zhaotu", {}),
         ("npc_zhaotu", "正面打赵屠", "fight_zhaotu", {}),
@@ -45,6 +45,20 @@ from app.modules.xiuxian.services.talk_intent import is_question, match_story_ac
         ("npc_zhaotu", "跪地求饶", "kneel", {}),
         ("npc_zhaotu", "假意暴露顺从", "feign_obey", {}),
         ("npc_zhaotu", "我答应你", "accept_terms", {}),
+        # 输入化后新增：通用动作、渐进取证与自然表达
+        ("npc_suwan", "环顾四周", "look_around", {}),
+        ("npc_suwan", "凝神细听门外", "listen_outside", {}),
+        ("npc_suwan", "盘膝打坐", "meditate", {}),
+        ("npc_suwan", "看看屋里有什么", "search_house", {"target": "survey"}),
+        ("npc_suwan", "搜一下", "search_house", {"target": "survey"}),
+        ("npc_suwan", "摸苏晚袖子", "probe_suwan_sleeve", {}),
+        ("npc_suwan", "回忆原主旧伤", "recall_soul_memory", {}),
+        ("npc_suwan", "跟苏晚合计假装答应", "collude_suwan", {"plan": "feign_obey"}),
+        ("npc_suwan", "跟苏晚合计一起逃出村", "collude_suwan", {"plan": "flee_with_player"}),
+        ("npc_zhaotu", "给赵屠交三十灵石", "pay_money", {"amount": 30}),
+        ("npc_zhaotu", "我先下手打他", "fight_zhaotu", {}),
+        ("npc_zhaotu", "趁其不备偷袭", "ambush_zhaotu", {}),
+        ("npc_suwan", "我想要找刀防身", "search_house", {"target": "room"}),
     ],
 )
 def test_match_story_action_maps_free_text(
@@ -62,4 +76,6 @@ def test_questions_and_small_talk_are_not_matched() -> None:
     assert match_story_action("npc_zhaotu", "赵屠你多大了") is None
     assert match_story_action("npc_suwan", "你是谁") is None
     assert match_story_action("npc_shibo", "今天天气如何") is None
+    assert match_story_action("npc_suwan", "你今年多大了？") is None
+    assert match_story_action("npc_suwan", "今天天气怎么样？") is None
     assert match_story_action("npc_zhaotu", "") is None

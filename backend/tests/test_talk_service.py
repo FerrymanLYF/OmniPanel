@@ -264,7 +264,8 @@ def test_prompt_allows_answering_unrelated_questions() -> None:
     )
     prompt = build_npc_prompt(npc, "你多大了", relation_value=52)
     assert "柳娘" in prompt and "清点今日采药收成" in prompt and "陌生" in prompt
-    assert "先用符合身份的一句话回答" in prompt
+    assert "眼前有危险时先催他保命" in prompt
+    assert "绝不主动报出暗格" in prompt
     assert "不要拒绝回答" in prompt
 
 

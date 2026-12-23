@@ -113,7 +113,9 @@ def test_story_context_prompt_injects_attitudes_without_raw_secrets() -> None:
     assert "苏晚当前态度：对陈平信任较深，不安，未起疑" in prompt
     assert "石伯当前立场：同情陈家" in prompt
     assert "残魂低语" in prompt
-    assert "地契藏在灶台暗格" in prompt
+    assert "地契藏在灶台暗格" not in prompt  # 底牌不再直接喂给 LLM
+    assert "绝不主动报出暗格" in prompt
+    assert "眼前有危险时先催他保命" in prompt
     assert "78" not in prompt  # 只给定性口径，不把内部数值直接喂给 LLM
 
 

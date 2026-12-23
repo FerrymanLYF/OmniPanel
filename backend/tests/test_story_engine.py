@@ -433,7 +433,7 @@ def test_face_slap_tiers_and_witness_multiplier(tmp_path: Path) -> None:
 
     env_home = make_env(tmp_path / "home")
     env_home.story.apply_action("player_default", "search_house", {"target": "room"})
-    env_home.inspect.inspect("player_default", "npc_zhaotu")
+    env_home.story.apply_action("player_default", "recall_soul_memory")
     ambush_home = env_home.story.apply_action(
         "player_default", "ambush_zhaotu", seed=seed
     )
@@ -449,7 +449,7 @@ def test_face_slap_tiers_and_witness_multiplier(tmp_path: Path) -> None:
     env_public = make_env(tmp_path / "public")
     env_public.story.apply_action("player_default", "move", {"location": "village_entrance"})
     env_public.story.apply_action("player_default", "search_house", {"target": "room"})
-    env_public.inspect.inspect("player_default", "npc_zhaotu")
+    env_public.story.apply_action("player_default", "recall_soul_memory")
     ambush_public = env_public.story.apply_action(
         "player_default", "ambush_zhaotu", seed=seed
     )
@@ -485,7 +485,7 @@ def test_coop_ambush_tier3_and_ending(tmp_path: Path) -> None:
 def test_fight_zhaotu_persists_modifiers_witness_and_context(tmp_path: Path) -> None:
     env = make_env(tmp_path)
     env.story.apply_action("player_default", "search_house", {"target": "room"})
-    env.inspect.inspect("player_default", "npc_zhaotu")
+    env.story.apply_action("player_default", "recall_soul_memory")
     env.story.apply_action("player_default", "protect_suwan")
     env.story.apply_action("player_default", "protect_suwan")
 
@@ -717,7 +717,12 @@ def test_events_and_source_values_and_llm_boundary(tmp_path: Path) -> None:
     assert ctx["known_facts"] == []
 
     inspect = env.inspect.inspect("player_default", "npc_zhaotu")
-    assert inspect is not None and "旧伤" in "".join(inspect.lines)
+    assert inspect is not None
+    assert "旧伤" not in "".join(inspect.lines)
+    assert env.player_story()["known_facts"] == []
+    recalled = env.story.apply_action("player_default", "recall_soul_memory")
+    assert recalled.ok is True
+    assert "zhaotu_rib_wound" in env.player_story()["known_facts"]
     env.story.apply_action("player_default", "refuse")
     ctx_after = recorder.calls[-1]["story_context"]
     assert any("旧伤" in label for label in ctx_after["known_facts"])
@@ -728,6 +733,7 @@ def test_events_and_source_values_and_llm_boundary(tmp_path: Path) -> None:
     ]
     assert suwan_events and suwan_events[-1].scope == "public"
     assert suwan_events[-1].owner_player_id is None
+
     story_actions = [
         event for event in env.repository.list_events() if event.type == "story_action"
     ]
@@ -765,3 +771,90 @@ def test_events_and_source_values_and_llm_boundary(tmp_path: Path) -> None:
     assert talk_result.state_changed is True
     assert env_talk.npc_state("npc_zhaotu")["patience"] == 2
     assert {talk_result.source} <= {"llm", "template", "rule", "fallback"}
+
+
+# 11. 输入化后：通用动作、渐进取证与时间压迫
+def test_survey_and_input_triggered_hidden_facts(tmp_path: Path) -> None:
+    env = make_env(tmp_path)
+    suwan_inspect = env.inspect.inspect("player_default", "npc_suwan")
+    assert suwan_inspect is not None
+    assert "短刃" not in "".join(suwan_inspect.lines)
+    assert env.player_story()["known_facts"] == []
+
+    survey = env.story.apply_action("player_default", "search_house", {"target": "survey"})
+    assert survey.ok is True
+    assert "砖缝" in survey.rule_text
+    assert "获得" not in survey.rule_text
+    assert env.inventory.list_items("player_default") == []
+    assert env.player_story()["known_facts"] == []
+    assert env.player_story()["flags"]["delay_turns"] == 1
+
+    stove = env.story.apply_action("player_default", "search_house", {"target": "stove"})
+    assert stove.ok is True
+    assert env.repository.get_inventory_entry("player_default", "item_land_deed").quantity == 1
+    assert "deed_location" in env.player_story()["known_facts"]
+    assert env.player_story()["flags"]["delay_turns"] == 0
+
+    probe = env.story.apply_action("player_default", "probe_suwan_sleeve")
+    assert probe.ok is True
+    assert "suwan_blade" in env.player_story()["known_facts"]
+    assert "短刃" in probe.rule_text
+    again = env.story.apply_action("player_default", "probe_suwan_sleeve")
+    assert again.ok is True and "又缩了缩" in again.rule_text
+
+
+def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) -> None:
+    env = make_env(tmp_path)
+    first = env.talk.talk("player_default", "npc_suwan", "你多大了？")
+    assert first is not None
+    assert first.source == "template"
+    assert "保住命" in first.reply or "什么时候" in first.reply
+    assert "短刃" not in first.reply and "旧伤" not in first.reply and "毒草" not in first.reply
+    assert "门外" in first.scene_text or "门板" in first.scene_text
+    assert env.npc_state("npc_zhaotu")["stage"] == "debt_collection"
+    assert env.npc_state("npc_zhaotu")["patience"] == 2
+    assert env.player_story()["flags"]["delay_turns"] == 1
+
+    second = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert second is not None
+    assert "踹开" in second.scene_text or "踹" in second.scene_text
+    assert env.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
+    assert env.player_story()["flags"]["delay_turns"] == 0
+    events = env.repository.list_events()
+    assert any(event.type == "zhaotu_warning" and event.payload.get("reason") == "linger" for event in events)
+    assert any(
+        event.type == "zhaotu_escalate" and event.payload.get("reason") == "linger"
+        for event in events
+    )
+
+    env2 = make_env(tmp_path / "generic")
+    look = env2.story.apply_action("player_default", "look_around")
+    assert look.ok is True and "灶台" in look.rule_text
+    assert env2.player_story()["flags"]["delay_turns"] == 1
+    listen = env2.story.apply_action("player_default", "listen_outside")
+    assert listen.ok is True and ("门外" in listen.rule_text or "门板" in listen.rule_text)
+    assert env2.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
+    assert env2.player_story()["flags"]["delay_turns"] == 0
+
+    meditate = env2.story.apply_action("player_default", "meditate")
+    assert meditate.ok is True
+    assert "静不下心" in meditate.rule_text
+    assert env2.player_story()["flags"]["delay_turns"] == 1
+    protect = env2.story.apply_action("player_default", "protect_suwan")
+    assert protect.ok is True
+    assert env2.player_story()["flags"]["delay_turns"] == 0
+
+
+def test_suwan_plan_lines_and_hud_hint_do_not_spoil(tmp_path: Path) -> None:
+    config = load_story()
+    joined = "".join(str(line) for line in config["suwan"]["plan_lines"].values())
+    assert "短刃" not in joined
+    assert "毒草粉" not in joined and "毒草" not in joined
+    env = make_env(tmp_path)
+    worry = env.story.main_worry("npc_suwan")
+    assert worry is not None
+    assert "短刃" not in str(worry) and "毒草" not in str(worry)
+    view = env.story.view("player_default")
+    assert view is not None
+    assert view.dilemma.hint
+    assert "耐心" not in view.dilemma.hint

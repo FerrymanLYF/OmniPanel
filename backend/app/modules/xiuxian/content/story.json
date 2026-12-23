@@ -14,8 +14,8 @@
   "facts": [
     { "key": "deed_location", "label": "地契藏在灶台暗格", "sources": ["search_house:stove", "soul_echo"] },
     { "key": "hidden_savings", "label": "屋里藏着一小袋碎银", "sources": ["search_house:trunk", "soul_echo"] },
-    { "key": "zhaotu_rib_wound", "label": "赵屠左肋有旧伤", "sources": ["observe:npc_zhaotu", "soul_echo"] },
-    { "key": "suwan_blade", "label": "苏晚袖中藏着剪药短刃", "sources": ["observe:npc_suwan", "soul_echo"] },
+    { "key": "zhaotu_rib_wound", "label": "赵屠左肋似乎有旧伤", "sources": ["recall_soul_memory", "soul_echo"] },
+    { "key": "suwan_blade", "label": "苏晚袖口像是藏着硬物", "sources": ["probe_suwan_sleeve", "soul_echo"] },
     { "key": "shibo_debt", "label": "石伯欠陈平父亲一条命", "sources": ["show_memory:npc_shibo", "soul_echo"] }
   ],
   "zhaotu": {
@@ -55,8 +55,8 @@
     "initial": { "trust": 60, "fear": 70, "suspicion": 20, "resolve": 40, "plan": "none", "plan_ticks": 0 },
     "plan_lines": {
       "none": "苏晚死死挡在你身前，手在发抖。",
-      "hide_scissors": "苏晚把手悄悄收进袖口，指尖碰到了那柄剪药短刃。",
-      "poison": "苏晚垂着眼，把一小包毒草粉藏进袖袋里。",
+      "hide_scissors": "苏晚低着头，手指死死攥着衣角，眼神却慢慢沉了下来。",
+      "poison": "苏晚垂着眼没说话，只把袖口又束紧了些。",
       "feign_obey": "苏晚咬着唇，低声应了句，眼神却冷得吓人。",
       "flee_with_player": "苏晚攥紧你的衣角，等着一起脱身。",
       "self_sacrifice": "苏晚悄悄把你往后推了推，像是做了最坏的打算。"

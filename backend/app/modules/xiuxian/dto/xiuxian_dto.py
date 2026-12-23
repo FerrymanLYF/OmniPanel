@@ -172,6 +172,7 @@ class TalkResultDTO(BaseModel):
     memory_summary: str = ""
     source: str = "template"
     intent: str = ""
+    scene_text: str = ""
     action_result: ActionResultDTO | None = None
 
 
@@ -216,6 +217,7 @@ class StoryDilemmaDTO(BaseModel):
     stage_label: str = ""
     pressure_line: str = ""
     patience_line: str = ""
+    hint: str = ""
     window_open: bool = True
 
 

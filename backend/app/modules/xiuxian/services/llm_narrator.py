@@ -80,7 +80,7 @@ def _worry_block(worry) -> str:
 
 
 def _story_block(story_context: dict | None) -> str:
-    """V3 剧情上下文：只注入可感知的局势与已发现线索，不泄露其他 NPC 的秘密计划。"""
+    """V3 剧情上下文：只注入可感知的局势与定性态度，不泄露底牌、线索清单与秘密计划。"""
     if not isinstance(story_context, dict) or not story_context:
         return ""
     lines: list[str] = []
@@ -116,9 +116,6 @@ def _story_block(story_context: dict | None) -> str:
         sync = int(story_context.get("soul_sync", 0))
         band = "残魂与你并肩" if sync >= 70 else "残魂低语" if sync >= 45 else "残魂躁动"
         lines.append(f"- 陈平体内的残魂：{band}")
-    facts = story_context.get("known_facts") or []
-    if facts:
-        lines.append("- 玩家已经发现的线索：" + "；".join(str(item) for item in facts))
     if not lines:
         return ""
     return "【当前剧情上下文（规则提供，唯一可信）】\n" + "\n".join(lines) + "\n\n"
@@ -160,13 +157,16 @@ def build_npc_prompt(
         "- 只能使用上文给出的人物设定、剧情上下文与状态；设定里没写的出身、父母、年龄、秘辛，"
         "不要编造具体人名、地名或数字，可以含糊带过或反问。\n"
         "- 任何数值、阶段变化、任务进度、关系变化都以「本轮规则结算」为准，不得自行宣布结果。\n"
-        "- 玩家若问与你的目标无关的事（年龄、身份、见闻、村中情况等），"
-        "先用符合身份的一句话回答，再自然表露你手头正忙。\n"
+        "- 绝不主动报出暗格、短刃、毒草、旧伤、计划等底牌与攻略；玩家没有明确试探或问起时，"
+        "只表现情绪、怀疑与眼前处境。\n"
+        "- 玩家主动问弱点或办法时，只可犹豫着透露半句模糊信息，不得列出完整解法或选项。\n"
+        "- 玩家若问无关问题（年龄、身份、见闻、村中闲事等）：眼前有危险时先催他保命、表现紧张，"
+        "不要从容长谈；安全时再用符合身份的一句话回答，并表露手头正忙。\n"
         "- 不要拒绝回答，也不要反复只复述你正在做的事。\n"
         "- 先回答玩家这次具体问的事；当前目标只是你手头的背景动作，"
         "不要每轮都强调“我正忙”“刚说了”。\n"
-        "- 最近对话里你已经说过的台词不要原样重复；玩家没有推进事情时，"
-        "可以自然聊别的，不要每句都拉回同一个请求。\n"
+        "- 最近对话里你已经说过的台词不要原样重复；安全时可以自然聊别的，"
+        "危险时仍应催促保命，不要主动抛出新话题或选项。\n"
         "- 玩家若递来东西或提出帮忙，按「本轮规则结算」如实回应，不要自行决定收不收。\n\n"
         f"玩家说：{message}\n你的回应："
     )
@@ -187,6 +187,20 @@ AGE_KEYWORDS = ("多大", "年龄", "年纪", "几岁", "岁数")
 IDENTITY_KEYWORDS = ("你是谁", "叫什么", "名字", "身份", "哪来的", "什么人")
 THANKS_KEYWORDS = ("谢谢", "多谢", "感谢", "辛苦")
 DOING_KEYWORDS = ("在干嘛", "在干什么", "在做什么", "干嘛", "忙什么", "忙啥", "近况", "今天在", "做什么")
+DANGER_STAGES = (
+    "debt_collection",
+    "humiliate_and_test",
+    "degrade_and_take",
+    "violent_force",
+)
+
+
+def _in_danger(story_context: dict | None) -> bool:
+    if not isinstance(story_context, dict):
+        return False
+    if story_context.get("ending"):
+        return False
+    return str(story_context.get("stage") or "") in DANGER_STAGES
 
 
 def template_reply(
@@ -195,6 +209,7 @@ def template_reply(
     relation_value: int = 50,
     action_result=None,
     worry=None,
+    story_context: dict | None = None,
 ) -> str:
     """无 LLM 或 LLM 失败时的规则模板：按问题类别与 current_goal 生成不同句子，避免固定复读。"""
     text = (message or "").strip()
@@ -217,6 +232,17 @@ def template_reply(
         if brief:
             return sanitize(f"（{attitude}地顿了顿）{npc.name}道：「这事我记下了。」")
         return sanitize(f"（{attitude}地沉吟片刻）{npc.name}没有接话。")
+
+    # 危险阶段的闲聊/无关问题：催促保命，不报底牌、不列选项、不从容长谈
+    if _in_danger(story_context):
+        if getattr(npc, "id", "") == "npc_suwan":
+            return sanitize(
+                "（声音发紧，死死盯着门板）苏晚道：「都什么时候了，还问这个！"
+                "赵屠就在外头，先想法子保住命再说。」"
+            )
+        return sanitize(
+            f"（压低声音，神色紧绷）{npc.name}道：「眼下不是闲谈的时候，先应付眼前的人再说！」"
+        )
 
     if any(keyword in text for keyword in GREETING_KEYWORDS):
         draft = f"（{attitude}地点头）{npc.name}道：「{npc.role}这儿事多，客官有话直说。」"
@@ -259,7 +285,10 @@ class StubNarrator:
         worry=None,
         story_context: dict | None = None,
     ) -> str:
-        return template_reply(npc, message, relation_value, action_result, worry)
+        return template_reply(
+            npc, message, relation_value, action_result, worry,
+            story_context=story_context,
+        )
 
 
 def get_narrator(provider: str = "stub") -> Narrator:

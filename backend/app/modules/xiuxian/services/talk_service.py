@@ -176,13 +176,20 @@ class TalkService:
                 },
                 player_id=player_id,
             )
+        scene_text = ""
+        if self.story_service is not None:
+            try:
+                scene_text = self.story_service.apply_delay_pressure(player_id, npc_id, message) or ""
+            except Exception:  # noqa: BLE001 - 剧情压迫失败不影响对话返回
+                logger.warning("stage=talk delay_pressure error", exc_info=True)
         return TalkResultDTO(
             reply=reply,
-            state_changed=delta != 0,
+            state_changed=delta != 0 or bool(scene_text),
             relation_delta=delta,
             memory_summary=summary,
             source=source,
             intent="",
+            scene_text=scene_text,
             action_result=None,
         )
 
@@ -227,13 +234,17 @@ class TalkService:
                 )
         except Exception:
             return (
-                template_reply(npc, message, relation_value, action_result, worry),
+                template_reply(
+                    npc, message, relation_value, action_result, worry, story_context=story_context
+                ),
                 "fallback",
             )
         filtered = sanitize(raw)
         if filtered == FALLBACK_REPLY:
             return (
-                template_reply(npc, message, relation_value, action_result, worry),
+                template_reply(
+                    npc, message, relation_value, action_result, worry, story_context=story_context
+                ),
                 "fallback",
             )
         source = getattr(self.narrator, "source", "llm")
