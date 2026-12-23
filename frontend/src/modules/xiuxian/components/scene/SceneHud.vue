@@ -1,0 +1,231 @@
+<script setup>
+import { computed, ref } from 'vue'
+import SceneCompass from './SceneCompass.vue'
+
+const props = defineProps({
+  player: { type: Object, default: null },
+  panel: { type: Object, default: null },
+  npcs: { type: Array, default: () => [] },
+  syncAt: { type: String, default: '' },
+  syncing: { type: Boolean, default: false },
+  actionBusy: { type: String, default: '' },
+})
+
+const emit = defineEmits(['sync', 'breakthrough'])
+
+const drawerOpen = ref(false)
+
+function asNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function clampPercent(value) {
+  return Math.min(100, Math.max(0, value))
+}
+
+const hp = computed(() => asNumber(props.panel?.hp))
+const maxHp = computed(() => asNumber(props.panel?.max_hp))
+const hpPercent = computed(() => {
+  if (hp.value === null || maxHp.value === null || maxHp.value <= 0) return 0
+  return clampPercent((hp.value / maxHp.value) * 100)
+})
+
+const cultivation = computed(() => props.panel?.cultivation || null)
+const hasCultivation = computed(() => Boolean(cultivation.value))
+const cultivationPercent = computed(() => {
+  const value = asNumber(cultivation.value?.progress_percent)
+  return value === null ? 0 : clampPercent(value)
+})
+const cultivationText = computed(() => {
+  if (!cultivation.value) return '—'
+  const current = asNumber(cultivation.value.cultivation)
+  const required = asNumber(cultivation.value.required)
+  if (current === null) return '—'
+  if (cultivation.value.is_max_realm || !required) return String(current)
+  return `${current} / ${required}`
+})
+const canBreakthrough = computed(() => cultivation.value?.can_breakthrough === true)
+
+const goldenFingerText = computed(() => {
+  if (!props.panel) return '—'
+  const fingers = Array.isArray(props.panel.golden_fingers) ? props.panel.golden_fingers : []
+  return fingers.length ? fingers.join('、') : '未觉醒'
+})
+
+const conditions = computed(() => {
+  const source = props.panel?.conditions || props.player?.conditions || []
+  return Array.isArray(source) ? source : []
+})
+
+const playerName = computed(() => props.player?.name || props.panel?.name || '修士')
+const realm = computed(() => props.player?.realm || props.panel?.realm || '境界未知')
+
+const drawerRows = computed(() => {
+  const player = props.player
+  const panel = props.panel
+  if (!player) return []
+
+  const statsSource = panel?.stats || player.stats || {}
+  const statsText = Object.entries(statsSource)
+    .map(([key, value]) => `${key.toUpperCase()} ${value}`)
+    .join(' / ')
+
+  const relations = Array.isArray(panel?.relations) ? panel.relations : []
+  const relationsText = relations.length
+    ? relations
+        .map((relation) => {
+          const shortId = String(relation.npc_id || '').replace(/^npc_/, '')
+          const attitude = relation.attitude ? `（${relation.attitude}）` : ''
+          return `${shortId} ${relation.value}${attitude}`
+        })
+        .join(' · ')
+    : '—'
+
+  const npcText = props.npcs.length
+    ? props.npcs
+        .map((npc) => {
+          const status = npc.status && npc.status !== 'alive' ? 'dead · 已故' : 'alive'
+          return `${npc.name}: ${status}`
+        })
+        .join(' · ')
+    : '—'
+
+  const hasDeadNpc = props.npcs.some((npc) => npc.status && npc.status !== 'alive')
+  const questCount = Array.isArray(panel?.quests) ? panel.quests.length : null
+
+  return [
+    { key: 'player.id', value: `${player.id} · ${realm.value}` },
+    { key: 'stats', value: statsText || '—' },
+    { key: 'relations', value: relationsText },
+    { key: 'npcs.state', value: npcText, warn: hasDeadNpc },
+    {
+      key: 'tasks',
+      value: questCount === null ? '—' : `${questCount} 项（本页不展开任务板）`,
+    },
+    {
+      key: 'llm.boundary',
+      value: 'LLM 仅生成台词 · 数值与状态由后端规则结算',
+    },
+  ]
+})
+</script>
+
+<template>
+  <div class="scene-hud-content">
+    <section class="scene-char-card" aria-label="角色状态">
+      <template v-if="player">
+        <div class="scene-char-top">
+          <div class="scene-avatar" aria-hidden="true">{{ playerName.slice(0, 1) }}</div>
+          <div class="scene-char-identity">
+            <h2 class="scene-char-name">{{ playerName }}</h2>
+            <p class="scene-char-realm">{{ realm }}</p>
+          </div>
+        </div>
+
+        <div class="scene-vital">
+          <div class="scene-vital-head">
+            <span>气血</span>
+            <b>{{ hp === null ? '—' : `${hp}${maxHp === null ? '' : ` / ${maxHp}`}` }}</b>
+          </div>
+          <div
+            class="scene-bar is-hp"
+            role="progressbar"
+            aria-label="气血"
+            aria-valuemin="0"
+            :aria-valuemax="maxHp ?? 100"
+            :aria-valuenow="hp ?? 0"
+          >
+            <i :style="{ width: `${hpPercent}%` }"></i>
+          </div>
+        </div>
+
+        <div class="scene-vital">
+          <div class="scene-vital-head">
+            <span>修为</span>
+            <b>{{ cultivationText }}</b>
+          </div>
+          <div
+            v-if="hasCultivation"
+            class="scene-bar is-cultivation"
+            role="progressbar"
+            aria-label="修为进度"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-valuenow="cultivationPercent"
+          >
+            <i :style="{ width: `${cultivationPercent}%` }"></i>
+          </div>
+          <p v-else class="scene-vital-note">修炼信息尚未就绪</p>
+          <button
+            v-if="canBreakthrough"
+            class="scene-breakthrough"
+            type="button"
+            :disabled="Boolean(actionBusy)"
+            @click="emit('breakthrough')"
+          >
+            {{ actionBusy === 'breakthrough' ? '突破中…' : '尝试突破' }}
+          </button>
+        </div>
+
+        <div class="scene-side-stats">
+          <div class="scene-mini-stat">
+            灵石
+            <b>{{ panel && panel.spirit_stones != null ? panel.spirit_stones : '—' }}</b>
+          </div>
+          <div class="scene-mini-stat">
+            金手指
+            <b>{{ goldenFingerText }}</b>
+          </div>
+        </div>
+
+        <div v-if="conditions.length" class="scene-condition-row" aria-label="当前状态">
+          <span
+            v-for="condition in conditions"
+            :key="condition.key || condition.name"
+            class="scene-condition"
+          >{{ condition.name || condition.key }}</span>
+        </div>
+      </template>
+      <p v-else class="scene-hud-placeholder">角色状态尚未就绪</p>
+    </section>
+
+    <section class="scene-compass-box" aria-labelledby="scene-compass-title">
+      <h3 id="scene-compass-title" class="scene-box-label">方位示意</h3>
+      <SceneCompass :map="player?.map" :player="player" :npcs="npcs" />
+    </section>
+
+    <div class="scene-tick-box">
+      <button
+        class="scene-tick-btn"
+        type="button"
+        :disabled="syncing || Boolean(actionBusy)"
+        @click="emit('sync')"
+      >
+        {{ syncing ? '同步中…' : '同步世界' }}
+      </button>
+      <span class="scene-tick-hint">后端节拍推演 · 自动同步</span>
+    </div>
+
+    <button
+      class="scene-panel-toggle"
+      type="button"
+      :aria-expanded="drawerOpen"
+      aria-controls="scene-raw-drawer"
+      @click="drawerOpen = !drawerOpen"
+    >
+      {{ drawerOpen ? '收起修士面板' : '展开修士面板（原始状态投影）' }}
+    </button>
+
+    <div v-show="drawerOpen" id="scene-raw-drawer" class="scene-panel-drawer">
+      <p v-for="row in drawerRows" :key="row.key" class="scene-drawer-row">
+        <span class="scene-drawer-key">{{ row.key }}</span>
+        <span class="scene-drawer-value" :class="{ 'is-warn': row.warn }">{{ row.value }}</span>
+      </p>
+    </div>
+
+    <footer class="scene-side-footer">
+      数据来自 /api/player、/api/panel、/api/events<br>
+      最近同步：{{ syncAt || '—' }}
+    </footer>
+  </div>
+</template>

@@ -1,13 +1,14 @@
 <script setup>
 import { ref } from 'vue'
 import { PanelWorkspace } from './modules/panel'
-import { XiuxianWorkspace } from './modules/xiuxian'
+import { SceneWorkspace, XiuxianWorkspace } from './modules/xiuxian'
 
 const activeModule = ref('panel')
 
 const modules = [
   { key: 'panel', label: '面板', icon: '▦', title: 'OmniPanel · 通用面板' },
   { key: 'xiuxian', label: '修仙', icon: '仙', title: '真实修仙 OL' },
+  { key: 'scene', label: '场景', icon: '景', title: '真实修仙 OL · 场景' },
 ]
 </script>
 
@@ -32,6 +33,7 @@ const modules = [
     <div class="module-stage">
       <PanelWorkspace v-show="activeModule === 'panel'" />
       <XiuxianWorkspace v-show="activeModule === 'xiuxian'" />
+      <SceneWorkspace v-show="activeModule === 'scene'" :active="activeModule === 'scene'" />
     </div>
   </div>
 </template>

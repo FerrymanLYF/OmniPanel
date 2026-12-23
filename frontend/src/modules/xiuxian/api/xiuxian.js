@@ -36,6 +36,11 @@ export function listNpcs() {
   return request('/xiuxian/npcs')
 }
 
+/** 世界就绪信息：版本、节拍号与 LLM 生效状态 */
+export function getReady() {
+  return request('/ready')
+}
+
 /** 玩家完整状态：地图、HUD 与附近 NPC 的单一状态源 */
 export function getPlayer(playerId) {
   return request(`/player/${encodeURIComponent(playerId)}`)
