@@ -11,7 +11,7 @@ const props = defineProps({
   noticeTone: { type: String, default: 'info' },
 })
 
-const emit = defineEmits(['update:modelValue', 'select-npc', 'prompt-talk', 'send', 'cultivate'])
+const emit = defineEmits(['update:modelValue', 'select-npc', 'prompt-talk', 'inspect', 'send', 'cultivate'])
 
 const MAX_LENGTH = 200
 
@@ -74,6 +74,11 @@ function sendHint(hint) {
   emit('prompt-talk', { npcId: hint.npcId, text: hint.text })
 }
 
+function inspectSelected() {
+  if (isBusy.value || !props.selectedNpc) return
+  emit('inspect')
+}
+
 function cultivate() {
   if (isBusy.value) return
   emit('cultivate')
@@ -132,8 +137,14 @@ function cultivate() {
         >
           {{ hint.label }}
         </button>
-        <button class="scene-hint" type="button" :disabled="isBusy" @click="cultivate">
-          盘膝打坐，吐纳修炼
+        <button
+          v-if="selectedNpc"
+          class="scene-hint"
+          type="button"
+          :disabled="isBusy"
+          @click="inspectSelected"
+        >
+          观察{{ selectedNpc.name }}
         </button>
       </div>
 
@@ -154,6 +165,18 @@ function cultivate() {
         </button>
       </div>
 
+      <div class="scene-global-actions" role="group" aria-label="自身行动">
+        <span class="scene-global-label">自身行动</span>
+        <button
+          class="scene-hint scene-global-btn"
+          type="button"
+          :disabled="isBusy"
+          @click="cultivate"
+        >
+          盘膝打坐，吐纳修炼
+        </button>
+      </div>
+
       <p
         class="scene-action-notice"
         :class="notice ? `is-${noticeTone}` : 'is-empty'"
@@ -162,7 +185,7 @@ function cultivate() {
       >{{ notice }}</p>
 
       <p class="scene-rule-note">
-        你可以与附近村民交谈，也可盘膝吐纳；修为圆满时，可在右侧尝试突破。
+        与村民交谈或观察他们，也可盘膝吐纳；修为圆满时可在右侧尝试突破。
       </p>
     </form>
   </div>

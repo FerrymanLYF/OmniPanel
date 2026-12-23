@@ -56,6 +56,11 @@ export function talkToNpc(playerId, npcId, message, idempotencyKey) {
   return post('/talk', { player_id: playerId, npc_id: npcId, message }, idempotencyHeaders(idempotencyKey))
 }
 
+/** 观察 NPC：只读规则信息，不调用 LLM */
+export function inspectNpc(playerId, npcId) {
+  return request(`/inspect/${encodeURIComponent(playerId)}/${encodeURIComponent(npcId)}`)
+}
+
 /** 按事件 id 游标增量拉取世界事件；before 向前翻页，tail 取最近一页（首屏） */
 export function getEvents(since = 0, { limit, before, tail, playerId } = {}) {
   const query = new URLSearchParams({ since: String(since) })

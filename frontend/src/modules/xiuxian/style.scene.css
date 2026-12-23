@@ -282,6 +282,15 @@
   line-height: 1.85;
 }
 
+.scene-entry.is-inspect {
+  padding: 6px 12px 6px 14px;
+  border-left: 2px solid rgba(111, 184, 154, 0.55);
+  background: rgba(111, 184, 154, 0.05);
+  color: #c3d6cf;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
 .scene-entry.is-action {
   margin-top: 22px;
   color: var(--scene-gold);
@@ -490,6 +499,26 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.scene-global-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--scene-line);
+}
+
+.scene-global-label {
+  color: var(--scene-dim);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.scene-global-btn {
+  color: #cbb98e;
 }
 
 .scene-input {

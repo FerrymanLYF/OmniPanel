@@ -8,12 +8,13 @@ import {
   getPlayer,
   getPlayers,
   getReady,
+  inspectNpc,
   talkToNpc,
 } from '../api/xiuxian'
 import {
   buildEventEntries,
-  buildRoutineEntries,
   buildSnapshotEntries,
+  buildWorldActivityEntries,
   selectInitialEventEntries,
 } from '../utils/sceneNarrative'
 import SceneComposer from '../components/scene/SceneComposer.vue'
@@ -71,25 +72,10 @@ let narrowMedia = null
 
 const npcs = computed(() => (Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []))
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
-const aliveNpcs = computed(() => npcs.value.filter((npc) => !npc.status || npc.status === 'alive'))
 const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
-
-const sceneSummary = computed(() => {
-  if (!player.value) return ''
-  const aliveCount = aliveNpcs.value.length
-  const deadCount = npcs.value.length - aliveCount
-  const parts = []
-  if (!npcs.value.length) {
-    parts.push('附近暂无村民')
-  } else {
-    parts.push(`附近有 ${aliveCount} 位可交谈的村民`)
-    if (deadCount > 0) parts.push(`${deadCount} 位已故`)
-  }
-  return `${parts.join('，')}。`
-})
 
 function nowLabel() {
   const date = new Date()
@@ -207,7 +193,7 @@ function appendVisibleEvents(events) {
   const entries = buildEventEntries(unseen, npcMap.value)
   if (entries.length) story.value = [...story.value, ...entries].slice(-MAX_STORY)
 
-  const activities = buildRoutineEntries(unseen, npcMap.value)
+  const activities = buildWorldActivityEntries(unseen, npcMap.value)
   if (activities.length) {
     worldActivity.value = [...worldActivity.value, ...activities].slice(-MAX_ACTIVITY)
   }
@@ -293,7 +279,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   const snapshotEntries = buildSnapshotEntries(player.value, nearby)
   const eventEntries = selectInitialEventEntries(buildEventEntries(recent, lookup))
   story.value = [...snapshotEntries, ...eventEntries].slice(-MAX_STORY)
-  worldActivity.value = buildRoutineEntries(recent, lookup).slice(-MAX_ACTIVITY)
+  worldActivity.value = buildWorldActivityEntries(recent, lookup).slice(-MAX_ACTIVITY)
 
   ensureSelection()
   syncAt.value = nowLabel()
@@ -553,17 +539,75 @@ async function promptTalk({ npcId, text }) {
   await sendTalk(text)
 }
 
-async function sendTalk(text) {
+async function performInspect(npc) {
+  if (pending.value || !npc) return
+  const pid = playerId.value
+  if (!pid) return
+  actionBusy.value = 'inspect'
+  clearNotice()
+  stopPolling()
+  try {
+    const result = await inspectNpc(pid, npc.id)
+    if (pid !== playerId.value) return
+    const lines = Array.isArray(result?.lines)
+      ? result.lines.map((line) => String(line ?? '').trim()).filter(Boolean)
+      : []
+    const entries = lines.map((line) => makeLocalEntry('inspect', line))
+    if (entries.length) {
+      story.value = [...story.value, ...entries].slice(-MAX_STORY)
+    }
+    draft.value = ''
+    talkAttempt = null
+    await nextTick()
+    timelineRef.value?.scrollToLatest?.()
+  } catch (err) {
+    if (pid === playerId.value) {
+      setNotice(`观察未完成：${describeError(err)}`, 'error')
+    }
+  } finally {
+    if (pid === playerId.value) actionBusy.value = ''
+    if (pid === playerId.value && props.active) startPolling()
+  }
+}
+
+function inspectSelected() {
   if (pending.value) return
   const npc = selectedNpc.value
-  if (!npc || (npc.status && npc.status !== 'alive')) {
-    setNotice('请先点选一位在世的村民。', 'error')
+  if (!npc) {
+    setNotice('请先点选一位村民再观察。', 'error')
     return
   }
+  return performInspect(npc)
+}
+
+async function sendTalk(text) {
+  if (pending.value) return
   const content = String(text ?? '').trim()
   if (!content) return
   if (content.length > MAX_TALK_LENGTH) {
     setNotice(`单次交谈不能超过 ${MAX_TALK_LENGTH} 字。`, 'error')
+    return
+  }
+
+  // 「观察/查看」不走对话：交给只读规则接口返回结构化信息
+  const observeMatch = /^(?:观察|查看|打量|端详|看看)\s*(.+)$/.exec(content)
+  if (observeMatch) {
+    const target = observeMatch[1].trim()
+    const targetNpc =
+      npcs.value.find((item) => target.includes(item.name) || item.name.includes(target)) ||
+      null
+    if (!targetNpc) {
+      setNotice('附近没有这位村民，可以看看柳娘、青禾或石伯。', 'error')
+      return
+    }
+    draft.value = ''
+    await performInspect(targetNpc)
+    return
+  }
+
+  const npc = selectedNpc.value
+  if (!npc || (npc.status && npc.status !== 'alive')) {
+    setNotice('请先点选一位在世的村民。', 'error')
     return
   }
 
@@ -582,14 +626,22 @@ async function sendTalk(text) {
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
         : '对方没有回应。'
-    const localEntries = [makeLocalEntry('action', content)]
-    const delta = Number(result?.relation_delta) || 0
-    if (delta > 0) {
-      localEntries.push(makeLocalEntry('world', `${npc.name}对你更亲近了些。`))
-    } else if (delta < 0) {
-      localEntries.push(makeLocalEntry('world', `${npc.name}对你冷淡了几分。`))
+    const localEntries = [
+      makeLocalEntry('action', content),
+      makeLocalEntry('npc', reply, npc.name),
+    ]
+    const actionText =
+      typeof result?.action_result?.text === 'string' ? result.action_result.text.trim() : ''
+    if (actionText) {
+      localEntries.push(makeLocalEntry('world', actionText))
+    } else {
+      const delta = Number(result?.relation_delta) || 0
+      if (delta > 0) {
+        localEntries.push(makeLocalEntry('world', `${npc.name}对你更亲近了些。`))
+      } else if (delta < 0) {
+        localEntries.push(makeLocalEntry('world', `${npc.name}对你冷淡了几分。`))
+      }
     }
-    localEntries.push(makeLocalEntry('npc', reply, npc.name))
     story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
     draft.value = ''
     talkAttempt = null
@@ -754,7 +806,6 @@ onBeforeUnmount(() => {
           <div class="scene-head-copy">
             <p class="scene-loc">真实修仙 OL · 新手村</p>
             <h1 class="scene-title">此刻的新手村</h1>
-            <p class="scene-sub">{{ sceneSummary }}</p>
           </div>
 
           <div class="scene-head-actions">
@@ -813,6 +864,7 @@ onBeforeUnmount(() => {
           @update:model-value="onDraftUpdate"
           @select-npc="selectNpc"
           @prompt-talk="promptTalk"
+          @inspect="inspectSelected"
           @send="sendTalk"
           @cultivate="runCultivate"
         />

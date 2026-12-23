@@ -1,7 +1,25 @@
 const ROUTINE_TYPES = new Set(['npc_move', 'npc_idle'])
 const HIDDEN_TYPES = new Set(['events_pruned'])
-// 交谈在本地输入链路已按「行动 → 关系变化 → 回复」完整呈现，主叙事流不再回放 talk 事件
-const LOCAL_ECHO_TYPES = new Set(['talk'])
+// 交谈与任务进度已在本地输入链路用「行动 → 回复 → 规则反馈」完整呈现，主叙事流不再回放
+const LOCAL_ECHO_TYPES = new Set([
+  'talk',
+  'talk_action',
+  'quest_accept',
+  'quest_progress',
+  'quest_complete',
+])
+// 世界动态只保留有意义的公共事件，节拍移动类事件不广播、不刷屏
+const WORLD_EVENT_TYPES = new Set([
+  'npc_death',
+  'player_death',
+  'breakthrough',
+  'breakthrough_fail',
+  'golden_finger',
+  'combat_end',
+  'possession_enter',
+  'possession_advance',
+  'possession_end',
+])
 
 const TYPE_LABELS = {
   player_move: '移动',
@@ -105,14 +123,8 @@ export function buildSnapshotEntries(player, npcs = []) {
   return entries
 }
 
-function describeRoutine(event, npcMap) {
-  const payload = event.payload || {}
-  const name = npcName(payload, npcMap)
-  const goal = asText(payload.current_goal) || asText(npcMap?.[payload.npc_id]?.current_goal)
-  if (event.type === 'npc_move') {
-    return goal ? `${name}往别处走了几步，仍在${goal}` : `${name}往别处走了几步`
-  }
-  return goal ? `${name}停在原地，继续${goal}` : `${name}停在原地，没有走开`
+function describeWorldEvent(event, npcMap) {
+  return describeEvent(event, npcMap).text
 }
 
 function describeEvent(event, npcMap) {
@@ -291,39 +303,24 @@ export function buildEventEntries(events = [], npcMap = {}, prefix = 'evt') {
   }))
 }
 
-export function buildRoutineEntries(events = [], npcMap = {}, prefix = 'rt') {
+export function buildWorldActivityEntries(events = [], npcMap = {}, prefix = 'wa') {
   const ordered = events
-    .filter((event) => event && ROUTINE_TYPES.has(event.type))
+    .filter((event) => event && WORLD_EVENT_TYPES.has(event.type))
     .slice()
     .sort((left, right) => (Number(left.id) || 0) - (Number(right.id) || 0))
 
   const entries = []
-  let routine = null
-
-  const flushRoutine = () => {
-    if (!routine) return
-    const label = routine.tick === null ? '世界动态' : `世界节拍 #${routine.tick}`
-    entries.push({
-      id: `${prefix}-tick-${routine.key}-${routine.firstId}`,
-      kind: 'world',
-      routine: true,
-      tick: routine.tick,
-      text: `${label}：${routine.segments.join('；')}。`,
-    })
-    routine = null
-  }
-
+  let lastText = ''
   for (const event of ordered) {
-    const tick = asNumber(event.payload?.tick_seq)
-    const key = tick === null ? 'unticked' : String(tick)
-    if (!routine || routine.key !== key) {
-      flushRoutine()
-      routine = { key, tick, firstId: event.id ?? '0', segments: [] }
-    }
-    routine.segments.push(describeRoutine(event, npcMap))
+    const text = describeWorldEvent(event, npcMap)
+    if (!text || text === lastText) continue
+    lastText = text
+    entries.push({
+      id: `${prefix}-${event.id ?? entries.length}`,
+      kind: 'world',
+      text,
+    })
   }
-
-  flushRoutine()
   return entries
 }
 

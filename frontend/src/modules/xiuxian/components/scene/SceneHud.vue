@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue'
-import SceneCompass from './SceneCompass.vue'
 
 const props = defineProps({
   player: { type: Object, default: null },
@@ -80,9 +79,10 @@ const drawerRows = computed(() => {
   const relationsText = relations.length
     ? relations
         .map((relation) => {
-          const shortId = String(relation.npc_id || '').replace(/^npc_/, '')
+          const matched = props.npcs.find((npc) => npc.id === relation.npc_id)
+          const npcName = matched?.name || String(relation.npc_id || '').replace(/^npc_/, '')
           const attitude = relation.attitude ? `（${relation.attitude}）` : ''
-          return `${shortId} ${relation.value}${attitude}`
+          return `${npcName} ${relation.value}${attitude}`
         })
         .join(' · ')
     : '—'
@@ -195,11 +195,6 @@ const drawerRows = computed(() => {
       <p v-else class="scene-hud-placeholder">角色状态尚未就绪</p>
     </section>
 
-    <section class="scene-compass-box" aria-labelledby="scene-compass-title">
-      <h3 id="scene-compass-title" class="scene-box-label">方位示意</h3>
-      <SceneCompass :map="player?.map" :player="player" :npcs="npcs" />
-    </section>
-
     <section class="scene-activity-box" aria-labelledby="scene-activity-title">
       <h3 id="scene-activity-title" class="scene-box-label">世界动态</h3>
       <ul v-if="latestActivity.length" class="scene-activity-list">
@@ -207,7 +202,7 @@ const drawerRows = computed(() => {
           {{ item.text }}
         </li>
       </ul>
-      <p v-else class="scene-activity-empty">眼下村里十分安静。</p>
+      <p v-else class="scene-activity-empty">风平浪静。</p>
     </section>
 
     <div class="scene-tick-box">
