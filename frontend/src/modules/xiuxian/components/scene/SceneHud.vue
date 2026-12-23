@@ -6,9 +6,15 @@ const props = defineProps({
   player: { type: Object, default: null },
   panel: { type: Object, default: null },
   npcs: { type: Array, default: () => [] },
+  worldActivity: { type: Array, default: () => [] },
   syncAt: { type: String, default: '' },
   syncing: { type: Boolean, default: false },
   actionBusy: { type: String, default: '' },
+})
+
+const latestActivity = computed(() => {
+  const list = Array.isArray(props.worldActivity) ? props.worldActivity : []
+  return list.slice(-20).reverse()
 })
 
 const emit = defineEmits(['sync', 'breakthrough'])
@@ -194,6 +200,16 @@ const drawerRows = computed(() => {
       <SceneCompass :map="player?.map" :player="player" :npcs="npcs" />
     </section>
 
+    <section class="scene-activity-box" aria-labelledby="scene-activity-title">
+      <h3 id="scene-activity-title" class="scene-box-label">世界动态</h3>
+      <ul v-if="latestActivity.length" class="scene-activity-list">
+        <li v-for="item in latestActivity" :key="item.id" class="scene-activity-item">
+          {{ item.text }}
+        </li>
+      </ul>
+      <p v-else class="scene-activity-empty">眼下村里十分安静。</p>
+    </section>
+
     <div class="scene-tick-box">
       <button
         class="scene-tick-btn"
@@ -224,7 +240,7 @@ const drawerRows = computed(() => {
     </div>
 
     <footer class="scene-side-footer">
-      数据来自 /api/player、/api/panel、/api/events<br>
+      世界状态由后端统一推演<br>
       最近同步：{{ syncAt || '—' }}
     </footer>
   </div>

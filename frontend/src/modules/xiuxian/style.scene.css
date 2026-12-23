@@ -889,6 +889,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+.scene-activity-box {
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--scene-line);
+}
+
+.scene-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 140px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  color: var(--scene-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.scene-activity-item {
+  padding-left: 10px;
+  border-left: 2px solid rgba(111, 184, 154, 0.35);
+  overflow-wrap: anywhere;
+}
+
+.scene-activity-empty {
+  margin: 0;
+  color: var(--scene-dim);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
 .scene-tick-box {
   display: flex;
   align-items: center;

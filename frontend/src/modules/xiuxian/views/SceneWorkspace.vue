@@ -12,6 +12,7 @@ import {
 } from '../api/xiuxian'
 import {
   buildEventEntries,
+  buildRoutineEntries,
   buildSnapshotEntries,
   selectInitialEventEntries,
 } from '../utils/sceneNarrative'
@@ -27,6 +28,7 @@ const POLL_INTERVAL = 5000
 const MAX_POLL_BACKOFF = 30000
 const INITIAL_EVENT_LIMIT = 40
 const MAX_STORY = 200
+const MAX_ACTIVITY = 20
 const MAX_TALK_LENGTH = 200
 
 const players = ref([])
@@ -36,6 +38,7 @@ const panel = ref(null)
 const ready = ref(null)
 
 const story = ref([])
+const worldActivity = ref([])
 const seenEventIds = new Set()
 const lastEventId = ref(0)
 const selectedNpcId = ref('')
@@ -78,11 +81,11 @@ const sceneSummary = computed(() => {
   if (!player.value) return ''
   const aliveCount = aliveNpcs.value.length
   const deadCount = npcs.value.length - aliveCount
-  const parts = [`你位于 (${player.value.x}, ${player.value.y})`]
+  const parts = []
   if (!npcs.value.length) {
     parts.push('附近暂无村民')
   } else {
-    parts.push(`附近 ${aliveCount} 位可交谈村民`)
+    parts.push(`附近有 ${aliveCount} 位可交谈的村民`)
     if (deadCount > 0) parts.push(`${deadCount} 位已故`)
   }
   return `${parts.join('，')}。`
@@ -151,6 +154,7 @@ function makeLocalEntry(kind, text, speaker = '') {
 
 function resetStoryState() {
   story.value = []
+  worldActivity.value = []
   seenEventIds.clear()
   lastEventId.value = 0
   selectedNpcId.value = ''
@@ -201,8 +205,12 @@ function appendVisibleEvents(events) {
   if (!unseen.length) return 0
 
   const entries = buildEventEntries(unseen, npcMap.value)
-  if (!entries.length) return 0
-  story.value = [...story.value, ...entries].slice(-MAX_STORY)
+  if (entries.length) story.value = [...story.value, ...entries].slice(-MAX_STORY)
+
+  const activities = buildRoutineEntries(unseen, npcMap.value)
+  if (activities.length) {
+    worldActivity.value = [...worldActivity.value, ...activities].slice(-MAX_ACTIVITY)
+  }
   return entries.length
 }
 
@@ -285,6 +293,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   const snapshotEntries = buildSnapshotEntries(player.value, nearby)
   const eventEntries = selectInitialEventEntries(buildEventEntries(recent, lookup))
   story.value = [...snapshotEntries, ...eventEntries].slice(-MAX_STORY)
+  worldActivity.value = buildRoutineEntries(recent, lookup).slice(-MAX_ACTIVITY)
 
   ensureSelection()
   syncAt.value = nowLabel()
@@ -573,10 +582,14 @@ async function sendTalk(text) {
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
         : '对方没有回应。'
-    const localEntries = [
-      makeLocalEntry('action', content),
-      makeLocalEntry('npc', reply, npc.name),
-    ]
+    const localEntries = [makeLocalEntry('action', content)]
+    const delta = Number(result?.relation_delta) || 0
+    if (delta > 0) {
+      localEntries.push(makeLocalEntry('world', `${npc.name}对你更亲近了些。`))
+    } else if (delta < 0) {
+      localEntries.push(makeLocalEntry('world', `${npc.name}对你冷淡了几分。`))
+    }
+    localEntries.push(makeLocalEntry('npc', reply, npc.name))
     story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
     draft.value = ''
     talkAttempt = null
@@ -834,6 +847,7 @@ onBeforeUnmount(() => {
           :player="player"
           :panel="panel"
           :npcs="npcs"
+          :world-activity="worldActivity"
           :sync-at="syncAt"
           :syncing="syncing || loading"
           :action-busy="actionBusy"

@@ -1,5 +1,7 @@
 const ROUTINE_TYPES = new Set(['npc_move', 'npc_idle'])
 const HIDDEN_TYPES = new Set(['events_pruned'])
+// 交谈在本地输入链路已按「行动 → 关系变化 → 回复」完整呈现，主叙事流不再回放 talk 事件
+const LOCAL_ECHO_TYPES = new Set(['talk'])
 
 const TYPE_LABELS = {
   player_move: '移动',
@@ -72,7 +74,7 @@ export function buildSnapshotEntries(player, npcs = []) {
     {
       id: 'snapshot-position',
       kind: 'scene',
-      text: `你正位于新手村 ${point(player.x, player.y) || '(未知位置)'}。`,
+      text: '你正位于新手村。',
     },
   ]
 
@@ -85,11 +87,10 @@ export function buildSnapshotEntries(player, npcs = []) {
     const name = asText(npc.name, '附近村民')
     const role = asText(npc.role)
     const who = role ? `${name}（${role}）` : name
-    const position = point(npc.x, npc.y) || '(未知位置)'
     const id = `snapshot-npc-${npc.id || index}`
 
     if (npc.status && npc.status !== 'alive') {
-      entries.push({ id, kind: 'scene', text: `${who}在 ${position}，已经故去。` })
+      entries.push({ id, kind: 'scene', text: `${who}已经故去。` })
       return
     }
 
@@ -97,7 +98,7 @@ export function buildSnapshotEntries(player, npcs = []) {
     entries.push({
       id,
       kind: 'scene',
-      text: goal ? `${who}此刻在 ${position}，${goal}。` : `${who}此刻在 ${position}。`,
+      text: goal ? `${who}此刻正在${goal}。` : `${who}此刻就在近旁。`,
     })
   })
 
@@ -107,8 +108,11 @@ export function buildSnapshotEntries(player, npcs = []) {
 function describeRoutine(event, npcMap) {
   const payload = event.payload || {}
   const name = npcName(payload, npcMap)
-  const position = point(payload.x, payload.y) || '(未知位置)'
-  return event.type === 'npc_move' ? `${name}走到 ${position}` : `${name}停在 ${position}`
+  const goal = asText(payload.current_goal) || asText(npcMap?.[payload.npc_id]?.current_goal)
+  if (event.type === 'npc_move') {
+    return goal ? `${name}往别处走了几步，仍在${goal}` : `${name}往别处走了几步`
+  }
+  return goal ? `${name}停在原地，继续${goal}` : `${name}停在原地，没有走开`
 }
 
 function describeEvent(event, npcMap) {
@@ -270,7 +274,26 @@ function describeEvent(event, npcMap) {
 
 export function buildEventEntries(events = [], npcMap = {}, prefix = 'evt') {
   const ordered = events
-    .filter((event) => event && !HIDDEN_TYPES.has(event.type))
+    .filter(
+      (event) =>
+        event &&
+        !HIDDEN_TYPES.has(event.type) &&
+        !LOCAL_ECHO_TYPES.has(event.type) &&
+        !ROUTINE_TYPES.has(event.type),
+    )
+    .slice()
+    .sort((left, right) => (Number(left.id) || 0) - (Number(right.id) || 0))
+
+  return ordered.map((event, index) => ({
+    id: `${prefix}-${event.id ?? index}`,
+    kind: 'sys',
+    ...describeEvent(event, npcMap),
+  }))
+}
+
+export function buildRoutineEntries(events = [], npcMap = {}, prefix = 'rt') {
+  const ordered = events
+    .filter((event) => event && ROUTINE_TYPES.has(event.type))
     .slice()
     .sort((left, right) => (Number(left.id) || 0) - (Number(right.id) || 0))
 
@@ -284,54 +307,27 @@ export function buildEventEntries(events = [], npcMap = {}, prefix = 'evt') {
       id: `${prefix}-tick-${routine.key}-${routine.firstId}`,
       kind: 'world',
       routine: true,
+      tick: routine.tick,
       text: `${label}：${routine.segments.join('；')}。`,
     })
     routine = null
   }
 
   for (const event of ordered) {
-    if (ROUTINE_TYPES.has(event.type)) {
-      const tick = asNumber(event.payload?.tick_seq)
-      const key = tick === null ? 'unticked' : String(tick)
-      if (!routine || routine.key !== key) {
-        flushRoutine()
-        routine = { key, tick, firstId: event.id ?? '0', segments: [] }
-      }
-      routine.segments.push(describeRoutine(event, npcMap))
-      continue
+    const tick = asNumber(event.payload?.tick_seq)
+    const key = tick === null ? 'unticked' : String(tick)
+    if (!routine || routine.key !== key) {
+      flushRoutine()
+      routine = { key, tick, firstId: event.id ?? '0', segments: [] }
     }
-
-    flushRoutine()
-    entries.push({
-      id: `${prefix}-${event.id ?? entries.length}`,
-      kind: 'sys',
-      ...describeEvent(event, npcMap),
-    })
+    routine.segments.push(describeRoutine(event, npcMap))
   }
 
   flushRoutine()
   return entries
 }
 
-export function selectInitialEventEntries(entries = [], { maxRoutine = 2, maxSignificant = 8 } = {}) {
-  const keep = new Set()
-  let routineKept = 0
-  let significantKept = 0
-
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index]
-    if (entry.routine) {
-      if (routineKept < maxRoutine) {
-        keep.add(index)
-        routineKept += 1
-      }
-      continue
-    }
-    if (significantKept < maxSignificant) {
-      keep.add(index)
-      significantKept += 1
-    }
-  }
-
-  return entries.filter((_, index) => keep.has(index))
+export function selectInitialEventEntries(entries = [], { maxSignificant = 8 } = {}) {
+  const kept = entries.filter((entry) => !entry.routine)
+  return maxSignificant >= 0 ? kept.slice(-maxSignificant) : kept
 }
