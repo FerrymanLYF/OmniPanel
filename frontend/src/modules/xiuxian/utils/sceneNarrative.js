@@ -7,6 +7,7 @@ const LOCAL_ECHO_TYPES = new Set([
   'quest_accept',
   'quest_progress',
   'quest_complete',
+  'worry_change',
 ])
 // 世界动态只保留有意义的公共事件，节拍移动类事件不广播、不刷屏
 const WORLD_EVENT_TYPES = new Set([
@@ -19,6 +20,7 @@ const WORLD_EVENT_TYPES = new Set([
   'possession_enter',
   'possession_advance',
   'possession_end',
+  'worry_change',
 ])
 
 const TYPE_LABELS = {
@@ -275,6 +277,13 @@ function describeEvent(event, npcMap) {
 
     case 'possession_end':
       return { kind: 'world', text: `你结束了对${name}的魂穿，回归原生。` }
+
+    case 'worry_change': {
+      if (payload.reason === 'self' && asText(payload.text)) {
+        return { kind: 'world', text: asText(payload.text) }
+      }
+      return { kind: 'world', text: `${name}的心事有了着落。` }
+    }
 
     default:
       return {

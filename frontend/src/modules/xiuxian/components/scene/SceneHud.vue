@@ -97,17 +97,12 @@ const drawerRows = computed(() => {
     : '—'
 
   const hasDeadNpc = props.npcs.some((npc) => npc.status && npc.status !== 'alive')
-  const questCount = Array.isArray(panel?.quests) ? panel.quests.length : null
 
   return [
     { key: 'player.id', value: `${player.id} · ${realm.value}` },
     { key: 'stats', value: statsText || '—' },
     { key: 'relations', value: relationsText },
     { key: 'npcs.state', value: npcText, warn: hasDeadNpc },
-    {
-      key: 'tasks',
-      value: questCount === null ? '—' : `${questCount} 项（本页不展开任务板）`,
-    },
     {
       key: 'llm.boundary',
       value: 'LLM 仅生成台词 · 数值与状态由后端规则结算',

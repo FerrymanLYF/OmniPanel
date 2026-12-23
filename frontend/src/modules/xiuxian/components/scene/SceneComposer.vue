@@ -5,6 +5,7 @@ const props = defineProps({
   npcs: { type: Array, default: () => [] },
   selectedNpcId: { type: String, default: '' },
   selectedNpc: { type: Object, default: null },
+  inventory: { type: Array, default: () => [] },
   modelValue: { type: String, default: '' },
   busy: { type: String, default: '' },
   notice: { type: String, default: '' },
@@ -28,14 +29,33 @@ const canSend = computed(
   () => selectedAlive.value && !isBusy.value && props.modelValue.trim().length > 0,
 )
 
-const talkHints = computed(() =>
-  props.npcs.filter(isAlive).map((npc) => ({
-    key: `ask-${npc.id}`,
-    label: `问问${npc.name}近况`,
-    npcId: npc.id,
-    text: `${npc.name}，今天在忙什么？`,
-  })),
+const hasHerb = computed(() =>
+  (Array.isArray(props.inventory) ? props.inventory : []).some(
+    (item) => item?.item_id === 'item_spirit_herb' && Number(item.quantity) > 0,
+  ),
 )
+
+const talkHints = computed(() => {
+  const npc = props.selectedNpc
+  if (!npc || !isAlive(npc)) return []
+  const hints = [
+    {
+      key: `ask-${npc.id}`,
+      label: `问问${npc.name}近况`,
+      npcId: npc.id,
+      text: `${npc.name}，今天在忙什么？`,
+    },
+  ]
+  if (hasHerb.value) {
+    hints.push({
+      key: `give-${npc.id}`,
+      label: `把灵草递给${npc.name}`,
+      npcId: npc.id,
+      text: `把灵草递给${npc.name}`,
+    })
+  }
+  return hints
+})
 
 const placeholder = computed(() => {
   if (!selectedAlive.value) {

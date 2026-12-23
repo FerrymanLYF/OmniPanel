@@ -72,6 +72,7 @@ let narrowMedia = null
 
 const npcs = computed(() => (Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []))
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
+const inventory = computed(() => (Array.isArray(panel.value?.inventory) ? panel.value.inventory : []))
 const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
 )
@@ -857,6 +858,7 @@ onBeforeUnmount(() => {
           :npcs="npcs"
           :selected-npc-id="selectedNpcId"
           :selected-npc="selectedNpc"
+          :inventory="inventory"
           :model-value="draft"
           :busy="actionBusy"
           :notice="notice"
