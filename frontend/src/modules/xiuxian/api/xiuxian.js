@@ -78,6 +78,11 @@ export function ackOpening(playerId) {
   return post('/story/opening/ack', { player_id: playerId })
 }
 
+/** 重置新手村世界：清空全部存档并回到陈平开局（需二次确认） */
+export function resetWorld(confirm = true) {
+  return post('/world/reset', { confirm })
+}
+
 /** 按事件 id 游标增量拉取世界事件；before 向前翻页，tail 取最近一页（首屏） */
 export function getEvents(since = 0, { limit, before, tail, playerId } = {}) {
   const query = new URLSearchParams({ since: String(since) })

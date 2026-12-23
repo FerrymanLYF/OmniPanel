@@ -1261,6 +1261,107 @@
   text-align: right;
 }
 
+.scene-reset-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--scene-line);
+}
+
+.scene-reset-btn {
+  flex: none;
+  padding: 6px 11px;
+  border: 1px solid rgba(200, 107, 90, 0.42);
+  border-radius: 4px;
+  background: rgba(200, 107, 90, 0.08);
+  color: #dba69d;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.scene-reset-btn:hover:not(:disabled) {
+  border-color: var(--scene-cinnabar);
+  background: rgba(200, 107, 90, 0.16);
+  color: #f0c2ba;
+}
+
+.scene-reset-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.scene-reset-hint {
+  min-width: 0;
+  color: var(--scene-dim);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.scene-reset-confirm {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(200, 107, 90, 0.45);
+  border-radius: 5px;
+  background: rgba(200, 107, 90, 0.09);
+}
+
+.scene-reset-confirm-text {
+  margin: 0 0 8px;
+  color: #e0b1a8;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.scene-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scene-reset-confirm-btn,
+.scene-reset-cancel-btn {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.scene-reset-confirm-btn {
+  border: 1px solid var(--scene-cinnabar);
+  background: rgba(200, 107, 90, 0.22);
+  color: #f0c2ba;
+}
+
+.scene-reset-confirm-btn:hover:not(:disabled) {
+  background: rgba(200, 107, 90, 0.34);
+}
+
+.scene-reset-cancel-btn {
+  border: 1px solid var(--scene-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--scene-ink);
+}
+
+.scene-reset-cancel-btn:hover:not(:disabled) {
+  border-color: var(--scene-gold);
+  color: var(--scene-gold);
+}
+
+.scene-reset-confirm-btn:disabled,
+.scene-reset-cancel-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .scene-panel-toggle {
   width: calc(100% - 44px);
   margin: 12px 22px;

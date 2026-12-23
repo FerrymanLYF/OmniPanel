@@ -11,6 +11,7 @@ import {
   getReady,
   getStory,
   inspectNpc,
+  resetWorld,
   storyAction,
   talkToNpc,
 } from '../api/xiuxian'
@@ -851,6 +852,37 @@ async function runStoryAction(payload) {
   }
 }
 
+async function runResetWorld() {
+  if (pending.value) return
+  const pid = playerId.value
+  actionBusy.value = 'reset'
+  clearNotice()
+  stopPolling()
+  try {
+    const result = await resetWorld(true)
+    const list = await getPlayers()
+    players.value = Array.isArray(list) ? list : []
+    const preferred =
+      players.value.find((item) => item.id === 'player_default') || players.value[0]
+    playerId.value = preferred?.id || 'player_default'
+    await reloadCurrentPlayer()
+    setNotice(
+      typeof result?.message === 'string' && result.message.trim()
+        ? result.message.trim()
+        : '世界已重置，回到陈平开局。',
+      'ok',
+    )
+  } catch (err) {
+    if (pid === playerId.value) {
+      setNotice(`重置世界失败：${describeError(err)}`, 'error')
+      await syncAfterAction()
+    }
+  } finally {
+    if (actionBusy.value === 'reset') actionBusy.value = ''
+    if (props.active && loaded.value && playerId.value) startPolling()
+  }
+}
+
 async function runCultivate() {
   if (pending.value) return
   const pid = playerId.value
@@ -1125,6 +1157,7 @@ onBeforeUnmount(() => {
           :action-busy="actionBusy"
           @sync="syncNow()"
           @breakthrough="runBreakthrough"
+          @reset-world="runResetWorld"
         />
       </aside>
     </div>

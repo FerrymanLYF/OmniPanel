@@ -22,9 +22,16 @@ const latestActivity = computed(() => {
   return list.slice(-20).reverse()
 })
 
-const emit = defineEmits(['sync', 'breakthrough'])
+const emit = defineEmits(['sync', 'breakthrough', 'reset-world'])
 
 const drawerOpen = ref(false)
+const resetConfirmOpen = ref(false)
+
+function confirmReset() {
+  if (props.syncing || props.actionBusy) return
+  resetConfirmOpen.value = false
+  emit('reset-world')
+}
 
 function asNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
@@ -258,6 +265,48 @@ const drawerRows = computed(() => {
         {{ syncing ? '同步中…' : '同步世界' }}
       </button>
       <span class="scene-tick-hint">后端节拍推演 · 自动同步</span>
+    </div>
+
+    <div class="scene-reset-box">
+      <template v-if="!resetConfirmOpen">
+        <button
+          class="scene-reset-btn"
+          type="button"
+          :disabled="syncing || Boolean(actionBusy)"
+          @click="resetConfirmOpen = true"
+        >
+          {{ actionBusy === 'reset' ? '重置中…' : '重置世界' }}
+        </button>
+        <span class="scene-reset-hint">清空存档，回到陈平开局</span>
+      </template>
+      <div
+        v-else
+        class="scene-reset-confirm"
+        role="alertdialog"
+        aria-label="确认重置世界"
+      >
+        <p class="scene-reset-confirm-text">
+          将清空当前所有存档并回到陈平开局，确定重置？
+        </p>
+        <div class="scene-reset-actions">
+          <button
+            class="scene-reset-confirm-btn"
+            type="button"
+            :disabled="syncing || Boolean(actionBusy)"
+            @click="confirmReset"
+          >
+            {{ actionBusy === 'reset' ? '重置中…' : '确认重置' }}
+          </button>
+          <button
+            class="scene-reset-cancel-btn"
+            type="button"
+            :disabled="actionBusy === 'reset'"
+            @click="resetConfirmOpen = false"
+          >
+            取消
+          </button>
+        </div>
+      </div>
     </div>
 
     <button
