@@ -54,6 +54,19 @@ class Npc(BaseModel):
         return self.status == "alive"
 
 
+class NpcWorry(BaseModel):
+    """NPC 当前挂念：状态驱动的主线索，每个 NPC 同时只存一条。"""
+
+    npc_id: str
+    worry_key: str
+    title: str
+    hint: str = ""
+    stress: str = ""
+    stage: str = "active"
+    ticks_pending: int = 0
+    updated_at: str = ""
+
+
 class Relation(BaseModel):
     player_id: str
     npc_id: str

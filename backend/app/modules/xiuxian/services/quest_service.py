@@ -55,21 +55,27 @@ class QuestService:
 
     # ------------------------------------------------------------------ 内容
     def sync_content(self) -> int:
-        """把 content/quests.json 同步到 quests 表，返回同步条数。"""
+        """把 content/quests.json 同步到 quests 表，并清理已从内容中移除的旧任务。"""
         entries = load_quests()
-        for entry in entries:
-            self.repository.upsert_quest(
-                Quest(
-                    id=entry["id"],
-                    name=entry["name"],
-                    description=entry.get("description", ""),
-                    giver_npc_id=entry.get("giver_npc_id", ""),
-                    objective=entry["objective"],
-                    rewards=entry.get("rewards", {}),
-                    prerequisite_quest_id=entry.get("prerequisite_quest_id"),
-                    time_limit_ticks=int(entry.get("time_limit_ticks", 0)),
+        valid_ids = {entry["id"] for entry in entries}
+        with self.repository.transaction():
+            for quest in self.repository.list_quests():
+                if quest.id not in valid_ids:
+                    self.repository.delete_player_quests(quest.id)
+                    self.repository.delete_quest(quest.id)
+            for entry in entries:
+                self.repository.upsert_quest(
+                    Quest(
+                        id=entry["id"],
+                        name=entry["name"],
+                        description=entry.get("description", ""),
+                        giver_npc_id=entry.get("giver_npc_id", ""),
+                        objective=entry["objective"],
+                        rewards=entry.get("rewards", {}),
+                        prerequisite_quest_id=entry.get("prerequisite_quest_id"),
+                        time_limit_ticks=int(entry.get("time_limit_ticks", 0)),
+                    )
                 )
-            )
         return len(entries)
 
     # ------------------------------------------------------------------ 查询

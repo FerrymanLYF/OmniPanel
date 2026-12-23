@@ -347,6 +347,61 @@ def load_possession() -> dict:
     return config
 
 
+def _validate_worry_node(node: dict, label: str) -> None:
+    if not isinstance(node, dict):
+        raise ContentConfigError(f"内容配置 worries.json {label} 应为对象")
+    for field in ("key", "title", "hint", "stress"):
+        _require_str(node, field, "worries.json", 0)
+    if "self_handle_ticks" in node:
+        _require_int(node, "self_handle_ticks", "worries.json", 0, minimum=0)
+
+
+def load_worries() -> list[dict]:
+    """加载并校验 NPC 挂念配置：每位 NPC 仅一条初始挂念，引用的 NPC 与物品必须存在。"""
+    entries = _require_list("worries.json", _read_json("worries.json"))
+    npc_ids = {entry["id"] for entry in load_npcs()}
+    item_ids = {entry["id"] for entry in load_items()}
+    seen_npcs: set[str] = set()
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ContentConfigError(f"内容配置 worries.json 第 {index} 项应为对象")
+        npc_id = _require_str(entry, "npc_id", "worries.json", index)
+        if npc_id not in npc_ids:
+            raise ContentConfigError(f"内容配置 worries.json 引用了未定义 NPC：{npc_id}")
+        if npc_id in seen_npcs:
+            raise ContentConfigError(f"内容配置 worries.json NPC 重复：{npc_id}")
+        seen_npcs.add(npc_id)
+        _validate_worry_node(entry, npc_id)
+        accepts = entry.get("accepts", [])
+        if not isinstance(accepts, list):
+            raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 应为数组")
+        for row in accepts:
+            if not isinstance(row, dict):
+                raise ContentConfigError(f"内容配置 worries.json {npc_id} 的 accepts 项应为对象")
+            item_id = _require_str(row, "item_id", "worries.json", index)
+            if item_id not in item_ids:
+                raise ContentConfigError(
+                    f"内容配置 worries.json {npc_id} 引用了未定义物品：{item_id}"
+                )
+            delta = row.get("relation_delta", 0)
+            if not isinstance(delta, int) or isinstance(delta, bool) or delta < 0:
+                raise ContentConfigError(
+                    f"内容配置 worries.json {npc_id} 的 relation_delta 应为非负整数"
+                )
+        for field in ("next", "self_handled_next"):
+            if entry.get(field) is not None:
+                _validate_worry_node(entry[field], f"{npc_id}.{field}")
+        if "self_handle_ticks" in entry:
+            _require_int(entry, "self_handle_ticks", "worries.json", index, minimum=0)
+        if "self_handled_event" in entry and not isinstance(
+            entry["self_handled_event"], str
+        ):
+            raise ContentConfigError(
+                f"内容配置 worries.json {npc_id} 的 self_handled_event 应为字符串"
+            )
+    return entries
+
+
 def validate_content() -> dict[str, int]:
     """启动校验：加载并交叉校验全部内容配置，返回各配置条目数。
 
@@ -357,6 +412,7 @@ def validate_content() -> dict[str, int]:
         "shops": len(load_shops()),
         "quests": len(load_quests()),
         "npcs": len(load_npcs()),
+        "worries": len(load_worries()),
         "realms": len(load_realms()),
         "blocked_cells": len(load_map()["blocked"]),
         "cultivation_config": 1,

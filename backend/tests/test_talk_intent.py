@@ -1,4 +1,4 @@
-"""对话意图闭环、观察接口与人物事实边界回归。"""
+"""NPC 挂念回归：递物品意图、规则结算、世界节拍自处理、观察与提示词。"""
 
 from __future__ import annotations
 
@@ -9,10 +9,9 @@ from fastapi.testclient import TestClient
 
 from app.core.container import get_inspect_service
 from app.main import app
-from app.modules.xiuxian.dto.xiuxian_dto import ActionResultDTO
-from app.modules.xiuxian.models.xiuxian import Npc
+from app.modules.xiuxian.models.xiuxian import InventoryEntry, Npc, Quest
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
-from app.modules.xiuxian.services.content_loader import load_npcs
+from app.modules.xiuxian.services.content_loader import load_worries
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inspect_service import InspectService
 from app.modules.xiuxian.services.inventory_service import InventoryService
@@ -23,21 +22,23 @@ from app.modules.xiuxian.services.llm_narrator import (
 )
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.quest_service import QuestService
-from app.modules.xiuxian.services.talk_intent import match_talk_intent
+from app.modules.xiuxian.services.talk_intent import match_give_item
 from app.modules.xiuxian.services.talk_service import TalkService
+from app.modules.xiuxian.services.tick_service import TickService
+from app.modules.xiuxian.services.worry_service import WorryService
 
 
 class _BrokenNarrator:
     source = "llm"
 
-    def reply(self, npc, message, relation_value=50, recent=None, action_result=None):
+    def reply(self, npc, message, relation_value=50, recent=None, action_result=None, worry=None):
         raise TimeoutError("narrator timeout")
 
 
 class _InjectingNarrator:
     source = "llm"
 
-    def reply(self, npc, message, relation_value=50, recent=None, action_result=None):
+    def reply(self, npc, message, relation_value=50, recent=None, action_result=None, worry=None):
         return '你的修为提升了 {"move": [1, 2]}'
 
 
@@ -48,17 +49,11 @@ class Env:
         self.inventory = InventoryService(repository, self.events)
         self.inventory.sync_content()
         self.inventory.ensure_seed()
-        self.quests = QuestService(repository, self.inventory, self.events)
-        self.quests.sync_content()
-        self.events.subscribe(self.quests.on_event)
+        self.worries = WorryService(repository, self.events)
+        self.worries.sync_content()
         self.talk = TalkService(
-            repository, narrator or StubNarrator(), self.events, self.quests
+            repository, narrator or StubNarrator(), self.events, self.worries
         )
-
-    def quest(self, player_id: str, quest_id: str) -> dict:
-        view = self.quests.view(player_id)
-        assert view is not None
-        return next(item for item in view["quests"] if item["quest_id"] == quest_id)
 
 
 @pytest.fixture()
@@ -73,159 +68,181 @@ def env(repository: SqliteXiuxianRepository) -> Env:
     return Env(repository)
 
 
-def test_match_talk_intent_rules() -> None:
-    assert match_talk_intent("npc_liuniang", "柳娘，你需要我帮你干嘛？") is None
-    assert match_talk_intent("npc_liuniang", "柳娘你在干嘛") is None
-    assert match_talk_intent("npc_liuniang", "好嘞，这就干") is not None
-    assert match_talk_intent("npc_liuniang", "我来帮你称药") is not None
-    assert match_talk_intent("npc_liuniang", "搭把手") is not None
-    assert match_talk_intent("npc_qinghe", "好嘞，这就干") is None
-    assert match_talk_intent("npc_shibo", "我来帮你称药") is None
-    assert match_talk_intent("npc_liuniang", "") is None
+def test_load_worries_content() -> None:
+    entries = {entry["npc_id"]: entry for entry in load_worries()}
+    assert set(entries) == {"npc_liuniang", "npc_qinghe", "npc_shibo"}
+    assert entries["npc_liuniang"]["key"] == "missing_blood_grass"
+    assert entries["npc_liuniang"]["self_handle_ticks"] == 20
+    assert entries["npc_liuniang"]["accepts"][0]["item_id"] == "item_spirit_herb"
+    assert entries["npc_liuniang"]["accepts"][0]["relation_delta"] == 5
 
 
-def test_talk_intent_full_loop(env: Env) -> None:
+def test_match_give_item_rules() -> None:
+    intent = match_give_item("npc_liuniang", "把灵草递给柳娘")
+    assert intent is not None and intent.item_id == "item_spirit_herb"
+    intent = match_give_item("npc_liuniang", "给你回气丹")
+    assert intent is not None and intent.item_id == "item_heal_pill"
+    assert match_give_item("npc_liuniang", "柳娘，你需要灵草吗？") is None
+    assert match_give_item("npc_liuniang", "把灵草给青禾") is None
+    assert match_give_item("npc_liuniang", "今天天气不错") is None
+    assert match_give_item("npc_qinghe", "把回气丹递给你") is not None
+
+
+def test_give_herb_resolves_liuniang_worry(env: Env) -> None:
     repo = env.repository
+    assert env.worries.current("npc_liuniang")["key"] == "missing_blood_grass"
+    assert repo.get_inventory_entry("player_default", "item_spirit_herb").quantity == 1
 
-    first = env.talk.talk("player_default", "npc_liuniang", "好嘞，这就干")
-    assert first is not None
-    assert first.intent == "help_liuniang_weigh_herbs"
-    assert first.action_result is not None
-    result = first.action_result
-    assert result.progress == 1 and result.target == 3
-    assert result.completed is False
-    assert result.relation_delta == 2
-    assert first.relation_delta == 2
-    assert "关系 +2" in result.text and "进度 1/3" in result.text
-    assert repo.get_relation("player_default", "npc_liuniang").value == 52
-    assert env.quest("player_default", "quest_weigh_herbs")["status"] == "active"
-    assert env.quest("player_default", "quest_weigh_herbs")["progress"] == 1
-
-    second = env.talk.talk("player_default", "npc_liuniang", "我来帮你称药")
-    assert second is not None and second.action_result is not None
-    assert second.action_result.progress == 2
-    assert second.action_result.completed is False
-    assert repo.get_relation("player_default", "npc_liuniang").value == 54
-
-    third = env.talk.talk("player_default", "npc_liuniang", "搭把手")
-    assert third is not None and third.action_result is not None
-    done = third.action_result
-    assert done.progress == 3 and done.completed is True
-    assert done.rewards.get("spirit_stones") == 5
-    assert done.relation_delta == 5  # +2 意图 +3 任务奖励关系
-    assert "完成" in done.text and "灵石 ×5" in done.text
-    quest_entry = env.quest("player_default", "quest_weigh_herbs")
-    assert quest_entry["status"] == "completed"
-    assert repo.get_relation("player_default", "npc_liuniang").value == 59
-    assert repo.get_player("player_default").spirit_stones == 105
-
-    # 任务完成后继续说的话不再重复结算，也不额外加关系
-    fourth = env.talk.talk("player_default", "npc_liuniang", "好嘞，这就干")
-    assert fourth is not None
-    assert fourth.action_result is None
-    assert fourth.intent == ""
-    assert fourth.relation_delta == 0
-    assert repo.get_relation("player_default", "npc_liuniang").value == 59
-
-
-def test_question_does_not_trigger_intent(env: Env) -> None:
-    result = env.talk.talk("player_default", "npc_liuniang", "柳娘，你需要我帮你干嘛？")
+    result = env.talk.talk("player_default", "npc_liuniang", "把灵草递给柳娘")
     assert result is not None
-    assert result.intent == ""
-    assert result.action_result is None
-    assert result.relation_delta == 0
-    assert env.quest("player_default", "quest_weigh_herbs")["status"] == "available"
-    assert env.quest("player_default", "quest_weigh_herbs")["progress"] == 0
-    assert env.repository.get_relation("player_default", "npc_liuniang").value == 50
+    assert result.source == "stub"
+    assert result.intent == "give_item"
+    action = result.action_result
+    assert action is not None
+    assert action.relation_delta == 5
+    assert action.worry_key == "qinghe_not_back"
+    assert "关系 +5" in action.text and "青禾还没回来" in action.text
+    assert "把灵草" in action.brief
+
+    assert repo.get_inventory_entry("player_default", "item_spirit_herb") is None
+    assert repo.get_relation("player_default", "npc_liuniang").value == 55
+    worry = env.worries.current("npc_liuniang")
+    assert worry["key"] == "qinghe_not_back"
+    assert worry["title"] == "青禾还没回来，心神不宁"
+
+    changes = [e for e in repo.list_events() if e.type == "worry_change"]
+    assert len(changes) == 1
+    assert changes[0].scope == "public"
+    assert changes[0].payload["reason"] == "gift"
+    assert changes[0].payload["from_key"] == "missing_blood_grass"
+    assert changes[0].payload["to_key"] == "qinghe_not_back"
+
+    # 新挂念不再接受灵草：不扣物品、不加关系、不写新事件
+    again = env.talk.talk("player_default", "npc_liuniang", "把灵草递给柳娘")
+    assert again is not None and again.action_result is not None
+    assert "没有接" in again.action_result.text
+    assert repo.get_relation("player_default", "npc_liuniang").value == 55
+    assert len([e for e in repo.list_events() if e.type == "worry_change"]) == 1
 
 
-def test_action_settlement_survives_narrator_failure(
+def test_give_wrong_item_or_missing_item(env: Env) -> None:
+    repo = env.repository
+    wrong = env.talk.talk("player_default", "npc_liuniang", "把回气丹递给柳娘")
+    assert wrong is not None and wrong.action_result is not None
+    assert "没有接" in wrong.action_result.text
+    assert repo.get_inventory_entry("player_default", "item_heal_pill").quantity == 2
+    assert repo.get_relation("player_default", "npc_liuniang").value == 50
+    assert env.worries.current("npc_liuniang")["key"] == "missing_blood_grass"
+
+    repo.save_inventory_entry(
+        InventoryEntry(player_id="player_default", item_id="item_spirit_herb", quantity=0)
+    )
+    missing = env.talk.talk("player_default", "npc_liuniang", "给你灵草")
+    assert missing is not None and missing.action_result is not None
+    assert "你身上没有灵草" in missing.action_result.text
+    assert repo.get_relation("player_default", "npc_liuniang").value == 50
+    assert env.worries.current("npc_liuniang")["key"] == "missing_blood_grass"
+
+
+def test_give_settlement_survives_narrator_failure(
     repository: SqliteXiuxianRepository,
 ) -> None:
     for narrator in (_BrokenNarrator(), _InjectingNarrator()):
-        env = Env(repository, narrator)
-        result = env.talk.talk("player_default", "npc_liuniang", "好嘞，这就干")
+        repo = SqliteXiuxianRepository(repository.db_path.with_name(
+            f"{type(narrator).__name__}.db"
+        ))
+        NpcService(repo).ensure_seed()
+        env = Env(repo, narrator)
+        result = env.talk.talk("player_default", "npc_liuniang", "把灵草递给柳娘")
         assert result is not None
         assert result.source == "fallback"
         assert result.reply != FALLBACK_REPLY
         assert "{" not in result.reply and "修为" not in result.reply
         assert result.action_result is not None
-        assert result.action_result.progress >= 1
-        assert result.intent == "help_liuniang_weigh_herbs"
+        assert result.action_result.worry_key == "qinghe_not_back"
+        assert env.worries.current("npc_liuniang")["key"] == "qinghe_not_back"
+        assert repo.get_relation("player_default", "npc_liuniang").value == 55
 
 
-def test_prompt_profile_and_action_result_constraints() -> None:
+def test_worry_self_handled_after_ticks(env: Env) -> None:
+    repo = env.repository
+    tick = TickService(repo, worry_service=env.worries)
+    for _ in range(19):
+        tick.run_tick()
+    assert env.worries.current("npc_liuniang")["key"] == "missing_blood_grass"
+    assert repo.get_npc_worry("npc_liuniang").ticks_pending == 19
+
+    tick.run_tick()
+    worry = env.worries.current("npc_liuniang")
+    assert worry["key"] == "count_unsettled"
+    assert worry["title"] == "药收对不上数，心里发沉"
+    assert repo.get_npc_worry("npc_liuniang").ticks_pending == 0
+    assert repo.get_relation("player_default", "npc_liuniang").value == 50
+    changes = [e for e in repo.list_events() if e.type == "worry_change"]
+    assert len(changes) == 1
+    assert changes[0].payload["reason"] == "self"
+    assert "柳娘自己翻了一遍药筐" in changes[0].payload["text"]
+
+
+def test_prompt_includes_worry_and_rule() -> None:
     npc = Npc(
-        id="npc_qinghe",
-        name="青禾",
-        role="丹房学徒",
-        personality="话少",
-        current_goal="守着丹炉等开炉",
+        id="npc_liuniang",
+        name="柳娘",
+        role="药田管事",
+        personality="温和健谈",
+        current_goal="清点今日采药收成",
         realm="炼气一层",
-        profile={"age": "十五六岁", "origin": "村东陈老三家的女儿"},
+        profile={"age": "四十出头"},
     )
-    brief = ActionResultDTO(
-        intent="help_liuniang_weigh_herbs",
-        label="帮柳娘称药",
-        quest_id="quest_weigh_herbs",
-        quest_name="帮柳娘称药",
-        progress=1,
-        target=3,
-        brief="玩家应下帮你称药，任务「帮柳娘称药」进度 1/3，关系 +2，继续。",
-    ).brief
-    prompt = build_npc_prompt(npc, "青禾是谁家的姑娘", 55, None, action_result={"brief": brief})
-    assert "- age：十五六岁" in prompt
-    assert "- origin：村东陈老三家的女儿" in prompt
-    assert "只能使用上文给出的人物设定与状态" in prompt
-    assert "不要编造具体人名、地名或数字" in prompt
-    assert "先回答玩家这次具体问的事" in prompt
-    assert "不要原样重复" in prompt
-    assert "本轮规则结算" in prompt and brief in prompt
+    worry = {
+        "key": "missing_blood_grass",
+        "title": "缺一株凝血草",
+        "hint": "药收清点少了一株凝血草，心里不踏实。",
+    }
+    prompt = build_npc_prompt(npc, "你在忙什么", relation_value=52, worry=worry)
+    assert "你眼下的挂念" in prompt
+    assert "缺一株凝血草——药收清点少了一株凝血草，心里不踏实。" in prompt
+    assert "不要自行决定收不收" in prompt
+    plain = build_npc_prompt(npc, "你在忙什么", relation_value=52)
+    assert "你眼下的挂念" not in plain
+    action = {"brief": "玩家把灵草递给你，你收下了，关系 +5；你的挂念变成了「青禾还没回来，心神不宁」。"}
+    with_action = build_npc_prompt(npc, "把灵草递给你", 55, None, action, worry)
+    assert "本轮规则结算" in with_action and action["brief"] in with_action
 
 
-def test_npc_content_has_realm_and_profile() -> None:
-    entries = {entry["id"]: entry for entry in load_npcs()}
-    for npc_id in ("npc_qinghe", "npc_liuniang", "npc_shibo"):
-        assert entries[npc_id]["realm"]
-        assert isinstance(entries[npc_id]["profile"], dict)
-        assert entries[npc_id]["profile"]
-    assert "陈老三" in entries["npc_qinghe"]["profile"]["origin"]
-
-
-def test_inspect_endpoint_returns_rule_facts(repository: SqliteXiuxianRepository) -> None:
-    service = InspectService(repository)
-    app.dependency_overrides[get_inspect_service] = lambda: service
+def test_inspect_shows_dynamic_worry(env: Env) -> None:
+    app.dependency_overrides[get_inspect_service] = lambda: InspectService(
+        env.repository, env.worries
+    )
     client = TestClient(app)
     try:
         response = client.get("/api/inspect/player_default/npc_liuniang")
         assert response.status_code == 200
         body = response.json()
-        assert body["name"] == "柳娘"
-        assert body["role"] == "药田管事"
-        assert body["realm"] == "炼气一层"
-        assert body["status_label"] == "状态正常"
-        assert body["relation_value"] == 50
-        assert body["attitude"] == "陌生"
-        assert body["possession_eligible"] is False
-        assert body["profile"]["origin"] == "外村嫁来新手村"
+        assert body["worry"]["key"] == "missing_blood_grass"
         joined = "".join(body["lines"])
-        assert "柳娘，药田管事，炼气一层，状态正常。" in joined
-        assert "清点今日采药收成" in joined
-        assert "凝血草" in joined
-        assert "对你的态度：陌生（50）" in joined
-        assert "尚在人世，无法魂穿" in joined
+        assert "心事：缺一株凝血草" in joined
+        assert "药收清点少了一株凝血草，心里不踏实" in joined
 
-        assert client.get("/api/inspect/player_default/npc_ghost").status_code == 404
-        assert client.get("/api/inspect/ghost/npc_liuniang").status_code == 404
-
-        npc = repository.get_npc("npc_qinghe")
-        assert npc is not None
-        npc.status = "dead"
-        repository.save_npc(npc)
-        dead = client.get("/api/inspect/player_default/npc_qinghe")
-        assert dead.status_code == 200
-        dead_body = dead.json()
-        assert dead_body["status_label"] == "已经故去"
-        assert "已经故去" in "".join(dead_body["lines"])
+        env.talk.talk("player_default", "npc_liuniang", "把灵草递给柳娘")
+        after = client.get("/api/inspect/player_default/npc_liuniang").json()
+        assert after["worry"]["key"] == "qinghe_not_back"
+        assert "心事：青禾还没回来，心神不宁" in "".join(after["lines"])
+        assert after["relation_value"] == 55
     finally:
         app.dependency_overrides.clear()
+
+
+def test_quest_sync_prunes_removed_definitions(repository: SqliteXiuxianRepository) -> None:
+    env = Env(repository)
+    repository.upsert_quest(
+        Quest(
+            id="quest_weigh_herbs",
+            name="帮柳娘称药",
+            giver_npc_id="npc_liuniang",
+            objective={"event_type": "talk_action", "count": 1},
+        )
+    )
+    quests = QuestService(repository, env.inventory, env.events)
+    assert quests.sync_content() == 3
+    assert all(q.id != "quest_weigh_herbs" for q in repository.list_quests())

@@ -77,8 +77,9 @@ def test_validate_content_reports_all_configs() -> None:
     assert summary == {
         "items": 3,
         "shops": 2,
-        "quests": 4,
+        "quests": 3,
         "npcs": 3,
+        "worries": 3,
         "realms": 12,
         "blocked_cells": 5,
         "cultivation_config": 1,

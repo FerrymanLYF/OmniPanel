@@ -59,10 +59,11 @@ class OpenAICompatibleNarrator:
         relation_value: int = 50,
         recent: list[str] | None = None,
         action_result=None,
+        worry=None,
     ) -> str:
         try:
             prompt = build_npc_prompt(
-                npc, message, relation_value, recent, action_result
+                npc, message, relation_value, recent, action_result, worry
             )
             payload = {
                 "model": self.model,

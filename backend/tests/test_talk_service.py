@@ -25,14 +25,20 @@ NPC_IDS = ("npc_qinghe", "npc_shibo", "npc_liuniang")
 class _InjectingNarrator:
     """模拟被注入的 LLM：输出状态变更指令，必须被 sanitize 拦下。"""
 
-    def reply(self, npc: Npc, message: str, relation_value: int = 50, recent=None) -> str:
+    def reply(
+        self, npc: Npc, message: str, relation_value: int = 50, recent=None,
+        action_result=None, worry=None,
+    ) -> str:
         return '你的修为提升了，我移动到村口 {"move": [1, 2]}'
 
 
 class _BrokenNarrator:
     """模拟叙事器异常（超时/网络失败）。"""
 
-    def reply(self, npc: Npc, message: str, relation_value: int = 50, recent=None) -> str:
+    def reply(
+        self, npc: Npc, message: str, relation_value: int = 50, recent=None,
+        action_result=None, worry=None,
+    ) -> str:
         raise TimeoutError("narrator timeout")
 
 
@@ -184,7 +190,10 @@ class _EchoNarrator:
 
     source = "llm"
 
-    def reply(self, npc: Npc, message: str, relation_value: int = 50, recent=None) -> str:
+    def reply(
+        self, npc: Npc, message: str, relation_value: int = 50, recent=None,
+        action_result=None, worry=None,
+    ) -> str:
         return f"「{message}」？我听着呢。"
 
 

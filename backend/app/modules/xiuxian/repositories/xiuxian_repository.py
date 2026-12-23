@@ -22,6 +22,7 @@ from app.modules.xiuxian.models.xiuxian import (
     Combat,
     Dialogue,
     InventoryEntry,
+    NpcWorry,
     Item,
     Npc,
     Player,
@@ -63,6 +64,16 @@ CREATE TABLE IF NOT EXISTS npcs (
     last_materialized_at TEXT,
     parents TEXT,
     sect TEXT
+);
+CREATE TABLE IF NOT EXISTS npc_worries (
+    npc_id TEXT PRIMARY KEY,
+    worry_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    hint TEXT NOT NULL DEFAULT '',
+    stress TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT 'active',
+    ticks_pending INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS relations (
     player_id TEXT NOT NULL,
@@ -236,6 +247,9 @@ class XiuxianRepository(Protocol):
     def get_npc(self, npc_id: str) -> Npc | None: ...
     def list_npcs(self) -> list[Npc]: ...
     def save_npc(self, npc: Npc) -> None: ...
+    def get_npc_worry(self, npc_id: str) -> NpcWorry | None: ...
+    def save_npc_worry(self, worry: NpcWorry) -> None: ...
+    def list_npc_worries(self) -> list[NpcWorry]: ...
     def get_relation(self, player_id: str, npc_id: str) -> Relation: ...
     def save_relation(self, relation: Relation) -> None: ...
     def add_dialogue(self, dialogue: Dialogue) -> Dialogue: ...
@@ -267,6 +281,8 @@ class XiuxianRepository(Protocol):
     ) -> PlayerQuest | None: ...
     def list_player_quests(self, player_id: str) -> list[PlayerQuest]: ...
     def save_player_quest(self, entry: PlayerQuest) -> None: ...
+    def delete_quest(self, quest_id: str) -> None: ...
+    def delete_player_quests(self, quest_id: str) -> None: ...
     def get_daily_cultivation(self, player_id: str, day: str) -> int: ...
     def add_daily_cultivation(self, player_id: str, day: str, amount: int) -> int: ...
     def save_golden_finger(self, player_id: str, name: str) -> None: ...
@@ -567,6 +583,63 @@ class SqliteXiuxianRepository:
                 ),
             )
 
+    # ------------------------------------------------------------------ 挂念
+    def get_npc_worry(self, npc_id: str) -> NpcWorry | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM npc_worries WHERE npc_id = ?", (npc_id,)
+            ).fetchone()
+        return self._row_to_worry(row) if row else None
+
+    def list_npc_worries(self) -> list[NpcWorry]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT * FROM npc_worries ORDER BY npc_id"
+            ).fetchall()
+        return [self._row_to_worry(row) for row in rows]
+
+    def save_npc_worry(self, worry: NpcWorry) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO npc_worries (
+                    npc_id, worry_key, title, hint, stress, stage, ticks_pending, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(npc_id) DO UPDATE SET
+                    worry_key = excluded.worry_key,
+                    title = excluded.title,
+                    hint = excluded.hint,
+                    stress = excluded.stress,
+                    stage = excluded.stage,
+                    ticks_pending = excluded.ticks_pending,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    worry.npc_id,
+                    worry.worry_key,
+                    worry.title,
+                    worry.hint,
+                    worry.stress,
+                    worry.stage,
+                    worry.ticks_pending,
+                    worry.updated_at or _now(),
+                ),
+            )
+
+    @staticmethod
+    def _row_to_worry(row: sqlite3.Row) -> NpcWorry:
+        return NpcWorry(
+            npc_id=row["npc_id"],
+            worry_key=row["worry_key"],
+            title=row["title"],
+            hint=row["hint"],
+            stress=row["stress"],
+            stage=row["stage"],
+            ticks_pending=row["ticks_pending"],
+            updated_at=row["updated_at"],
+        )
+
     # ------------------------------------------------------------------ 关系
     def get_relation(self, player_id: str, npc_id: str) -> Relation:
         with self._cursor() as connection:
@@ -838,6 +911,16 @@ class SqliteXiuxianRepository:
                 (player_id,),
             ).fetchall()
         return [self._row_to_player_quest(row) for row in rows]
+
+    def delete_quest(self, quest_id: str) -> None:
+        with self._cursor() as connection:
+            connection.execute("DELETE FROM quests WHERE id = ?", (quest_id,))
+
+    def delete_player_quests(self, quest_id: str) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                "DELETE FROM player_quests WHERE quest_id = ?", (quest_id,)
+            )
 
     def save_player_quest(self, entry: PlayerQuest) -> None:
         with self._cursor() as connection:

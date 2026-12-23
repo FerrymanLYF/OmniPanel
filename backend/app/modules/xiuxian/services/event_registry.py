@@ -32,10 +32,10 @@ EVENT_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "玩家与 NPC 完成一次对话，含关系变化",
         "scope": "private",
     },
-    "talk_action": {
+    "worry_change": {
         "version": 1,
-        "description": "对话中玩家通过意图标签触发规则动作",
-        "scope": "private",
+        "description": "NPC 挂念因玩家介入或世界节拍发生变化",
+        "scope": "public",
     },
     "inventory_gain": {
         "version": 1,

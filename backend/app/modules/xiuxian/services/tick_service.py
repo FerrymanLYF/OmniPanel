@@ -45,11 +45,13 @@ class TickService:
         repository: XiuxianRepository,
         retention_days: int = 7,
         retention_max: int = 5000,
+        worry_service=None,
     ) -> None:
         self.repository = repository
         self.scheduler_state = SchedulerState(repository)
         self.retention_days = retention_days
         self.retention_max = retention_max
+        self.worry_service = worry_service
 
     def run_tick(self) -> list[WorldEvent]:
         """执行一次世界节拍；返回成功产生的事件（单 NPC 失败的跳过并记录日志）。"""
@@ -67,6 +69,13 @@ class TickService:
                     npc.id,
                     error,
                     exc_info=True,
+                )
+        if self.worry_service is not None:
+            try:
+                self.worry_service.advance_tick(tick_seq)
+            except Exception as error:  # noqa: BLE001 - 挂念推进失败不中断节拍
+                logger.warning(
+                    "stage=worry tick_seq=%s error=%s", tick_seq, error
                 )
         if tick_seq % PRUNE_EVERY_TICKS == 0:
             self.prune_events()

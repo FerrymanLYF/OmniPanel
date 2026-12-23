@@ -16,10 +16,11 @@ PROFILE_FACT_KEYS = ("age", "origin", "background")
 
 
 class InspectService:
-    """只读观察服务：聚合 NPC 身份、状态、目标、关系与魂穿资格。"""
+    """只读观察服务：聚合 NPC 身份、状态、目标、挂念、关系与魂穿资格。"""
 
-    def __init__(self, repository: XiuxianRepository) -> None:
+    def __init__(self, repository: XiuxianRepository, worry_service=None) -> None:
         self.repository = repository
+        self.worry_service = worry_service
 
     def inspect(self, player_id: str, npc_id: str) -> InspectDTO | None:
         if self.repository.get_player(player_id) is None:
@@ -51,12 +52,15 @@ class InspectService:
                 else "躯体已不可接管。"
             )
 
+        worry = (
+            self.worry_service.current(npc_id) if self.worry_service is not None else None
+        )
+
         lines = [f"{npc.name}，{npc.role}，{realm}，{status_label}。"]
         if npc.current_goal:
             lines.append(f"此刻正在{npc.current_goal}。")
-        concern = (profile.get("concern") or "").strip()
-        if concern:
-            lines.append(f"{concern}。")
+        if worry:
+            lines.append(f"心事：{worry['title']}。{worry['hint']}")
         facts = [
             str(profile[key]).strip()
             for key in PROFILE_FACT_KEYS
@@ -78,6 +82,7 @@ class InspectService:
             relation_value=relation.value,
             attitude=attitude,
             profile=profile,
+            worry=worry,
             possession_eligible=possession_eligible,
             possession_note=possession_note,
             lines=lines,

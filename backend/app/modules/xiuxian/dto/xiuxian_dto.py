@@ -151,13 +151,8 @@ class ActionResultDTO(BaseModel):
 
     intent: str
     label: str
-    quest_id: str
-    quest_name: str
-    progress: int
-    target: int
-    completed: bool = False
     relation_delta: int = 0
-    rewards: dict = Field(default_factory=dict)
+    worry_key: str = ""
     text: str = ""
     brief: str = ""
 
@@ -185,6 +180,7 @@ class InspectDTO(BaseModel):
     relation_value: int
     attitude: str
     profile: dict[str, str] = Field(default_factory=dict)
+    worry: dict | None = None
     possession_eligible: bool = False
     possession_note: str = ""
     lines: list[str] = Field(default_factory=list)

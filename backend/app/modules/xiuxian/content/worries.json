@@ -1,0 +1,42 @@
+[
+  {
+    "npc_id": "npc_liuniang",
+    "key": "missing_blood_grass",
+    "title": "缺一株凝血草",
+    "hint": "药收清点少了一株凝血草，心里不踏实。",
+    "stress": "焦虑",
+    "accepts": [{ "item_id": "item_spirit_herb", "relation_delta": 5 }],
+    "next": {
+      "key": "qinghe_not_back",
+      "title": "青禾还没回来，心神不宁",
+      "hint": "药收算是对上了，可青禾去丹房后一直没回来。",
+      "stress": "不安",
+      "self_handle_ticks": 0
+    },
+    "self_handle_ticks": 20,
+    "self_handled_next": {
+      "key": "count_unsettled",
+      "title": "药收对不上数，心里发沉",
+      "hint": "自己翻了两遍也没找着凝血草，药收只好先搁下。",
+      "stress": "烦闷",
+      "self_handle_ticks": 0
+    },
+    "self_handled_event": "柳娘自己翻了一遍药筐，没找着那株凝血草，只好把药收先搁下。"
+  },
+  {
+    "npc_id": "npc_qinghe",
+    "key": "furnace_unstable",
+    "title": "炉温不稳，守着丹炉等开炉",
+    "hint": "丹炉里的火候忽高忽低，一时离不得人。",
+    "stress": "专注",
+    "accepts": []
+  },
+  {
+    "npc_id": "npc_shibo",
+    "key": "village_tracks",
+    "title": "村口夜里似有异动",
+    "hint": "清早巡到村口，地上像有拖拽的痕迹。",
+    "stress": "警惕",
+    "accepts": []
+  }
+]

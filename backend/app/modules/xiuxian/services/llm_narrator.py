@@ -32,6 +32,7 @@ class Narrator(Protocol):
         relation_value: int = 50,
         recent: list[str] | None = None,
         action_result=None,
+        worry=None,
     ) -> str: ...
 
 
@@ -58,12 +59,24 @@ def _profile_lines(npc: Npc) -> str:
     return "\n".join(f"- {key}：{value}" for key, value in profile.items())
 
 
+def _worry_block(worry) -> str:
+    if not isinstance(worry, dict) or not worry.get("title"):
+        return ""
+    hint = str(worry.get("hint") or "").strip()
+    detail = f"——{hint}" if hint else ""
+    return (
+        "你眼下的挂念（可自然流露，不必逐字复述，也不要主动报成任务）：\n"
+        f"{worry.get('title')}{detail}\n\n"
+    )
+
+
 def build_npc_prompt(
     npc: Npc,
     message: str,
     relation_value: int = 50,
     recent: list[str] | None = None,
     action_result=None,
+    worry=None,
 ) -> str:
     recent_lines = "\n".join(recent or []) or "（暂无）"
     realm = getattr(npc, "realm", "") or "炼气一层"
@@ -80,7 +93,8 @@ def build_npc_prompt(
         f"你现在正在：{npc.current_goal}\n"
         f"你对面前这位修士的态度：{attitude_label(relation_value)}（{relation_value}/100）\n\n"
         f"以下是你的人物设定，是唯一可信的来源：\n{_profile_lines(npc)}\n\n"
-        f"最近你们的对话：\n{recent_lines}\n\n"
+        + _worry_block(worry)
+        + f"最近你们的对话：\n{recent_lines}\n\n"
         + settlement
         + "规则：\n"
         "- 只输出你说的话，不超过80字。\n"
@@ -95,7 +109,8 @@ def build_npc_prompt(
         "- 先回答玩家这次具体问的事；当前目标只是你手头的背景动作，"
         "不要每轮都强调“我正忙”“刚说了”。\n"
         "- 最近对话里你已经说过的台词不要原样重复；玩家没有推进事情时，"
-        "可以自然聊别的，不要每句都拉回同一个请求。\n\n"
+        "可以自然聊别的，不要每句都拉回同一个请求。\n"
+        "- 玩家若递来东西或提出帮忙，按「本轮规则结算」如实回应，不要自行决定收不收。\n\n"
         f"玩家说：{message}\n你的回应："
     )
 
@@ -118,7 +133,11 @@ DOING_KEYWORDS = ("在干嘛", "在干什么", "在做什么", "干嘛", "忙什
 
 
 def template_reply(
-    npc: Npc, message: str, relation_value: int = 50, action_result=None
+    npc: Npc,
+    message: str,
+    relation_value: int = 50,
+    action_result=None,
+    worry=None,
 ) -> str:
     """无 LLM 或 LLM 失败时的规则模板：按问题类别与 current_goal 生成不同句子，避免固定复读。"""
     text = (message or "").strip()
@@ -149,7 +168,7 @@ def template_reply(
             "「这事我一时说不上来，你先说点别的。」"
         )
     if _action_brief(action_result):
-        draft = f"{draft}（{npc.name}点点头，把这一笔记下了。）"
+        draft = f"{draft}（{npc.name}神色微动，把这事记在了心里。）"
     return sanitize(draft)
 
 
@@ -165,8 +184,9 @@ class StubNarrator:
         relation_value: int = 50,
         recent: list[str] | None = None,
         action_result=None,
+        worry=None,
     ) -> str:
-        return template_reply(npc, message, relation_value, action_result)
+        return template_reply(npc, message, relation_value, action_result, worry)
 
 
 def get_narrator(provider: str = "stub") -> Narrator:

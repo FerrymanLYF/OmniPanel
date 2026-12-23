@@ -28,6 +28,7 @@ from app.modules.xiuxian.services.relation_service import RelationService
 from app.modules.xiuxian.services.talk_service import TalkService
 from app.modules.xiuxian.services.tick_service import TickService
 from app.modules.xiuxian.services.trade_service import TradeService
+from app.modules.xiuxian.services.worry_service import WorryService
 
 logger = logging.getLogger("app.core.container")
 
@@ -114,20 +115,28 @@ def get_relation_service() -> RelationService:
 
 
 @lru_cache(maxsize=1)
+def get_worry_service() -> WorryService:
+    get_npc_service()  # 确保 NPC 种子已就绪
+    service = WorryService(get_xiuxian_repository(), get_event_service())
+    service.sync_content()
+    return service
+
+
+@lru_cache(maxsize=1)
 def get_talk_service() -> TalkService:
     get_npc_service()  # 确保 NPC 种子与 realm/profile 静态设定已同步
     return TalkService(
         get_xiuxian_repository(),
         get_narrator(),
         get_event_service(),
-        get_quest_service(),
+        get_worry_service(),
     )
 
 
 @lru_cache(maxsize=1)
 def get_inspect_service() -> InspectService:
     get_npc_service()  # 确保旧库在首次观察前已同步 realm/profile
-    return InspectService(get_xiuxian_repository())
+    return InspectService(get_xiuxian_repository(), get_worry_service())
 
 
 @lru_cache(maxsize=1)
@@ -146,6 +155,7 @@ def get_tick_service() -> TickService:
         get_xiuxian_repository(),
         retention_days=settings.event_retention_days,
         retention_max=settings.event_retention_max,
+        worry_service=get_worry_service(),
     )
 
 

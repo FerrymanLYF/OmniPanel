@@ -23,24 +23,6 @@
     "time_limit_ticks": 0
   },
   {
-    "id": "quest_weigh_herbs",
-    "name": "帮柳娘称药",
-    "description": "柳娘要清点今日采药收成，搭把手帮她递筐称药、记下斤两。",
-    "giver_npc_id": "npc_liuniang",
-    "objective": {
-      "event_type": "talk_action",
-      "npc_id": "npc_liuniang",
-      "action": "help_liuniang_weigh_herbs",
-      "count": 3
-    },
-    "rewards": {
-      "spirit_stones": 5,
-      "relation": { "npc_id": "npc_liuniang", "delta": 3 }
-    },
-    "prerequisite_quest_id": null,
-    "time_limit_ticks": 0
-  },
-  {
     "id": "quest_gift_liuniang",
     "name": "赠药柳娘",
     "description": "把一株灵草送给柳娘，算是见面礼。",
