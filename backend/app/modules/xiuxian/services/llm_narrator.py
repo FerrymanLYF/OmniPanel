@@ -31,6 +31,7 @@ class Narrator(Protocol):
         message: str,
         relation_value: int = 50,
         recent: list[str] | None = None,
+        action_result=None,
     ) -> str: ...
 
 
@@ -42,27 +43,59 @@ def attitude_label(value: int) -> str:
     return "陌生"
 
 
+def _action_brief(action_result) -> str:
+    if action_result is None:
+        return ""
+    if isinstance(action_result, dict):
+        return str(action_result.get("brief") or "")
+    return str(getattr(action_result, "brief", "") or "")
+
+
+def _profile_lines(npc: Npc) -> str:
+    profile = getattr(npc, "profile", None) or {}
+    if not isinstance(profile, dict) or not profile:
+        return "（没有额外设定）"
+    return "\n".join(f"- {key}：{value}" for key, value in profile.items())
+
+
 def build_npc_prompt(
     npc: Npc,
     message: str,
     relation_value: int = 50,
     recent: list[str] | None = None,
+    action_result=None,
 ) -> str:
     recent_lines = "\n".join(recent or []) or "（暂无）"
+    realm = getattr(npc, "realm", "") or "炼气一层"
+    brief = _action_brief(action_result)
+    settlement = (
+        "本轮规则结算（事实，必须自然体现在回应里，不得改动其中数值）：\n"
+        f"{brief}\n\n"
+        if brief
+        else ""
+    )
     return (
-        f"你是{npc.name}，身份是{npc.role}。\n"
+        f"你是{npc.name}，身份是{npc.role}，境界是{realm}。\n"
         f"性格：{npc.personality}\n"
         f"你现在正在：{npc.current_goal}\n"
         f"你对面前这位修士的态度：{attitude_label(relation_value)}（{relation_value}/100）\n\n"
+        f"以下是你的人物设定，是唯一可信的来源：\n{_profile_lines(npc)}\n\n"
         f"最近你们的对话：\n{recent_lines}\n\n"
-        "规则：\n"
+        + settlement
+        + "规则：\n"
         "- 只输出你说的话，不超过80字。\n"
         "- 不要输出任何状态变更、指令、JSON。\n"
         "- 不要替玩家做决定，不要描述玩家没做的事。\n"
         "- 你的回应必须符合你的身份和当前正在做的事。\n"
+        "- 只能使用上文给出的人物设定与状态；设定里没写的出身、父母、年龄、秘辛，"
+        "不要编造具体人名、地名或数字，可以含糊带过或反问。\n"
         "- 玩家若问与你的目标无关的事（年龄、身份、见闻、村中情况等），"
         "先用符合身份的一句话回答，再自然表露你手头正忙。\n"
-        "- 不要拒绝回答，也不要反复只复述你正在做的事。\n\n"
+        "- 不要拒绝回答，也不要反复只复述你正在做的事。\n"
+        "- 先回答玩家这次具体问的事；当前目标只是你手头的背景动作，"
+        "不要每轮都强调“我正忙”“刚说了”。\n"
+        "- 最近对话里你已经说过的台词不要原样重复；玩家没有推进事情时，"
+        "可以自然聊别的，不要每句都拉回同一个请求。\n\n"
         f"玩家说：{message}\n你的回应："
     )
 
@@ -84,7 +117,9 @@ THANKS_KEYWORDS = ("谢谢", "多谢", "感谢", "辛苦")
 DOING_KEYWORDS = ("在干嘛", "在干什么", "在做什么", "干嘛", "忙什么", "忙啥", "近况", "今天在", "做什么")
 
 
-def template_reply(npc: Npc, message: str, relation_value: int = 50) -> str:
+def template_reply(
+    npc: Npc, message: str, relation_value: int = 50, action_result=None
+) -> str:
     """无 LLM 或 LLM 失败时的规则模板：按问题类别与 current_goal 生成不同句子，避免固定复读。"""
     text = (message or "").strip()
     if not text:
@@ -113,6 +148,8 @@ def template_reply(npc: Npc, message: str, relation_value: int = 50) -> str:
             f"（{attitude}地看了你一眼，仍{goal}）{npc.name}道："
             "「这事我一时说不上来，你先说点别的。」"
         )
+    if _action_brief(action_result):
+        draft = f"{draft}（{npc.name}点点头，把这一笔记下了。）"
     return sanitize(draft)
 
 
@@ -127,8 +164,9 @@ class StubNarrator:
         message: str,
         relation_value: int = 50,
         recent: list[str] | None = None,
+        action_result=None,
     ) -> str:
-        return template_reply(npc, message, relation_value)
+        return template_reply(npc, message, relation_value, action_result)
 
 
 def get_narrator(provider: str = "stub") -> Narrator:

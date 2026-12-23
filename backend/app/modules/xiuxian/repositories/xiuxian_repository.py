@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS npcs (
     y INTEGER NOT NULL DEFAULT 0,
     current_goal TEXT NOT NULL DEFAULT '',
     personality TEXT NOT NULL DEFAULT '',
+    realm TEXT NOT NULL DEFAULT '炼气一层',
+    profile TEXT NOT NULL DEFAULT '{}',
     last_dialogue TEXT NOT NULL DEFAULT '{}',
     anchor_type TEXT NOT NULL DEFAULT 'free',
     last_materialized_at TEXT,
@@ -196,6 +198,9 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("players", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "spirit_stones", "INTEGER NOT NULL DEFAULT 100"),
     ("players", "cultivation", "INTEGER NOT NULL DEFAULT 0"),
+    # 人物权威设定与境界（内容配置提供，供 prompt 与观察接口引用）
+    ("npcs", "realm", "TEXT NOT NULL DEFAULT '炼气一层'"),
+    ("npcs", "profile", "TEXT NOT NULL DEFAULT '{}'"),
     ("npcs", "hp", "INTEGER NOT NULL DEFAULT 100"),
     ("npcs", "max_hp", "INTEGER NOT NULL DEFAULT 100"),
     ("npcs", "attack", "INTEGER NOT NULL DEFAULT 10"),
@@ -507,12 +512,12 @@ class SqliteXiuxianRepository:
             connection.execute(
                 """
                 INSERT INTO npcs (
-                    id, name, role, x, y, current_goal, personality, last_dialogue,
-                    anchor_type, last_materialized_at, parents, sect,
+                    id, name, role, x, y, current_goal, personality, realm, profile,
+                    last_dialogue, anchor_type, last_materialized_at, parents, sect,
                     hp, max_hp, attack, defense, status, died_tick,
                     killer_type, killer_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     role = excluded.role,
@@ -520,6 +525,8 @@ class SqliteXiuxianRepository:
                     y = excluded.y,
                     current_goal = excluded.current_goal,
                     personality = excluded.personality,
+                    realm = excluded.realm,
+                    profile = excluded.profile,
                     last_dialogue = excluded.last_dialogue,
                     anchor_type = excluded.anchor_type,
                     last_materialized_at = excluded.last_materialized_at,
@@ -542,6 +549,8 @@ class SqliteXiuxianRepository:
                     npc.y,
                     npc.current_goal,
                     npc.personality,
+                    npc.realm,
+                    json.dumps(npc.profile, ensure_ascii=False),
                     json.dumps(npc.last_dialogue, ensure_ascii=False),
                     npc.anchor_type,
                     npc.last_materialized_at,
@@ -1428,6 +1437,8 @@ class SqliteXiuxianRepository:
             y=row["y"],
             current_goal=row["current_goal"],
             personality=row["personality"],
+            realm=row["realm"] or "炼气一层",
+            profile=json.loads(row["profile"] or "{}"),
             last_dialogue=json.loads(row["last_dialogue"]),
             anchor_type=row["anchor_type"],
             last_materialized_at=row["last_materialized_at"],

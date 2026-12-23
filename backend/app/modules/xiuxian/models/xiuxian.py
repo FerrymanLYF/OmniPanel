@@ -32,6 +32,9 @@ class Npc(BaseModel):
     y: int = 0
     current_goal: str = ""
     personality: str = ""
+    realm: str = "炼气一层"
+    # 由内容配置提供的权威人物设定（年龄/出身/背景等），LLM 只能引用不得编造
+    profile: dict[str, str] = Field(default_factory=dict)
     last_dialogue: dict[str, str] = Field(default_factory=dict)
     anchor_type: str = "free"
     last_materialized_at: str | None = None

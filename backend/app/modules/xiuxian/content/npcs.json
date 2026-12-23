@@ -7,6 +7,12 @@
     "y": 3,
     "current_goal": "守着丹炉等开炉",
     "personality": "话少，做事专注，不喜欢被打扰",
+    "realm": "炼气一层",
+    "profile": {
+      "age": "十五六岁",
+      "origin": "村东陈老三家的女儿",
+      "background": "幼时被送到丹房当学徒，跟着师父学炼丹"
+    },
     "anchor_type": "free",
     "sect": null,
     "parents": null,
@@ -23,6 +29,12 @@
     "y": 5,
     "current_goal": "沿村口巡逻",
     "personality": "嗓门大，讲规矩，对陌生人警惕",
+    "realm": "炼气一层",
+    "profile": {
+      "age": "年近六旬",
+      "origin": "土生土长的新手村人",
+      "background": "年轻时守过村口，如今仍每日巡逻"
+    },
     "anchor_type": "free",
     "sect": null,
     "parents": null,
@@ -39,6 +51,13 @@
     "y": 6,
     "current_goal": "清点今日采药收成",
     "personality": "温和健谈，喜欢打听消息",
+    "realm": "炼气一层",
+    "profile": {
+      "age": "四十出头",
+      "origin": "外村嫁来新手村",
+      "background": "在药田管了十来年账",
+      "concern": "今日采药少了一株凝血草，心里不踏实"
+    },
     "anchor_type": "free",
     "sect": null,
     "parents": null,

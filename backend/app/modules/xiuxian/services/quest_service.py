@@ -24,7 +24,7 @@ STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 
 TERMINAL_STATUSES = (STATUS_COMPLETED, STATUS_FAILED)
-OBJECTIVE_FILTERS = ("npc_id", "item_id", "direction")
+OBJECTIVE_FILTERS = ("npc_id", "item_id", "direction", "action")
 
 
 class QuestError(ValueError):

@@ -15,6 +15,7 @@ from app.core.container import (
     get_cultivation_service,
     get_death_service,
     get_idempotency_service,
+    get_inspect_service,
     get_inventory_service,
     get_move_service,
     get_npc_service,
@@ -46,6 +47,7 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     InventoryUseRequestDTO,
     InventoryUseResultDTO,
     InventoryViewDTO,
+    InspectDTO,
     MoveRequestDTO,
     MoveResultDTO,
     NpcSummaryDTO,
@@ -79,6 +81,7 @@ from app.modules.xiuxian.services.idempotency_service import (
     IdempotencyError,
     IdempotencyService,
 )
+from app.modules.xiuxian.services.inspect_service import InspectService
 from app.modules.xiuxian.services.inventory_service import (
     InventoryError,
     InventoryService,
@@ -273,6 +276,22 @@ def talk(
         raise HTTPException(status_code=409, detail=str(error)) from error
     except IdempotencyError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    return result
+
+
+@mvp_router.get(
+    "/inspect/{player_id}/{npc_id}",
+    response_model=InspectDTO,
+    summary="观察 NPC（只读规则信息，不调用 LLM）",
+)
+def inspect_npc(
+    player_id: str,
+    npc_id: str,
+    service: InspectService = Depends(get_inspect_service),
+) -> InspectDTO:
+    result = service.inspect(player_id, npc_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="玩家或 NPC 不存在")
     return result
 
 

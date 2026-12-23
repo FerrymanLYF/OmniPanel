@@ -13,6 +13,7 @@ from app.modules.xiuxian.services.combat_service import CombatService
 from app.modules.xiuxian.services.cultivation_service import CultivationService
 from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.event_service import EventService
+from app.modules.xiuxian.services.inspect_service import InspectService
 from app.modules.xiuxian.services.inventory_service import InventoryService
 from app.modules.xiuxian.services.idempotency_service import IdempotencyService
 from app.modules.xiuxian.services.llm_narrator import Narrator, StubNarrator
@@ -114,9 +115,19 @@ def get_relation_service() -> RelationService:
 
 @lru_cache(maxsize=1)
 def get_talk_service() -> TalkService:
+    get_npc_service()  # 确保 NPC 种子与 realm/profile 静态设定已同步
     return TalkService(
-        get_xiuxian_repository(), get_narrator(), get_event_service()
+        get_xiuxian_repository(),
+        get_narrator(),
+        get_event_service(),
+        get_quest_service(),
     )
+
+
+@lru_cache(maxsize=1)
+def get_inspect_service() -> InspectService:
+    get_npc_service()  # 确保旧库在首次观察前已同步 realm/profile
+    return InspectService(get_xiuxian_repository())
 
 
 @lru_cache(maxsize=1)

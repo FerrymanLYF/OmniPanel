@@ -192,7 +192,7 @@ def test_quest_api_contract(env: Env) -> None:
     assert view.status_code == 200
     body = view.json()
     assert body["player_id"] == "player_default"
-    assert len(body["quests"]) == 3
+    assert len(body["quests"]) == 4
     assert {"quest_id", "status", "progress", "target", "can_report"} <= set(
         body["quests"][0]
     )

@@ -213,6 +213,21 @@ def load_npcs() -> list[dict]:
             raise ContentConfigError(
                 f"内容配置 npcs.json {npc_id} 的 hp 不得大于 max_hp"
             )
+        if "realm" in entry and (
+            not isinstance(entry["realm"], str) or not entry["realm"].strip()
+        ):
+            raise ContentConfigError(
+                f"内容配置 npcs.json {npc_id} 的 realm 应为非空字符串"
+            )
+        if "profile" in entry:
+            profile = entry["profile"]
+            if not isinstance(profile, dict) or any(
+                not isinstance(key, str) or not isinstance(value, str)
+                for key, value in profile.items()
+            ):
+                raise ContentConfigError(
+                    f"内容配置 npcs.json {npc_id} 的 profile 应为字符串字典"
+                )
     return entries
 
 

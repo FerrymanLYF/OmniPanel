@@ -146,12 +146,48 @@ class TalkRequestDTO(BaseModel):
     message: str = Field(min_length=1, max_length=200)
 
 
+class ActionResultDTO(BaseModel):
+    """对话意图触发的规则结算结果（数值由代码计算，LLM 不参与）。"""
+
+    intent: str
+    label: str
+    quest_id: str
+    quest_name: str
+    progress: int
+    target: int
+    completed: bool = False
+    relation_delta: int = 0
+    rewards: dict = Field(default_factory=dict)
+    text: str = ""
+    brief: str = ""
+
+
 class TalkResultDTO(BaseModel):
     reply: str
     state_changed: bool
     relation_delta: int
     memory_summary: str = ""
     source: str = "stub"
+    intent: str = ""
+    action_result: ActionResultDTO | None = None
+
+
+class InspectDTO(BaseModel):
+    """观察 NPC 的只读规则信息（不调用 LLM，禁止编造数据库外设定）。"""
+
+    npc_id: str
+    name: str
+    role: str
+    realm: str
+    status: str
+    status_label: str
+    current_goal: str
+    relation_value: int
+    attitude: str
+    profile: dict[str, str] = Field(default_factory=dict)
+    possession_eligible: bool = False
+    possession_note: str = ""
+    lines: list[str] = Field(default_factory=list)
 
 
 class DialogueDTO(BaseModel):
