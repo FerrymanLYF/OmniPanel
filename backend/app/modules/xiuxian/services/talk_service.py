@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from app.modules.xiuxian.dto.xiuxian_dto import TalkResultDTO
 from app.modules.xiuxian.models.xiuxian import Dialogue
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
@@ -16,6 +18,7 @@ from app.modules.xiuxian.services.llm_narrator import (
     FALLBACK_REPLY,
     Narrator,
     sanitize,
+    template_reply,
 )
 from app.modules.xiuxian.services.memory_service import (
     build_memory_lines,
@@ -26,6 +29,8 @@ from app.modules.xiuxian.services.relation_service import (
     RelationService,
     compute_relation_delta,
 )
+
+logger = logging.getLogger("app.xiuxian.talk")
 
 RECENT_DIALOGUE_LIMIT = 5
 
@@ -67,7 +72,8 @@ class TalkService:
         )
 
         delta = compute_relation_delta(message)
-        reply = self._generate_reply(npc, message, relation.value, recent_lines)
+        reply, source = self._generate_reply(npc, message, relation.value, recent_lines)
+        logger.info("stage=talk source=%s npc_id=%s", source, npc_id)
         summary = summarize_turn(message, reply)
 
         # 写阶段统一进事务；NPC 记忆在事务内重读后合并，避免并发对话互相覆盖摘要
@@ -104,6 +110,7 @@ class TalkService:
             state_changed=delta != 0,
             relation_delta=delta,
             memory_summary=summary,
+            source=source,
         )
 
     def list_dialogues(
@@ -122,10 +129,16 @@ class TalkService:
         message: str,
         relation_value: int,
         recent_lines: list[str],
-    ) -> str:
-        """调用叙事器并过滤；任何异常都回退固定兜底文本，绝不落库 LLM 原始输出。"""
+    ) -> tuple[str, str]:
+        """调用叙事器并过滤，返回 (reply, source)。
+
+        任何异常或疑似状态指令都回退规则模板（source=fallback），绝不落库 LLM 原始输出。
+        """
         try:
             raw = self.narrator.reply(npc, message, relation_value, recent_lines)
         except Exception:
-            return FALLBACK_REPLY
-        return sanitize(raw)
+            return template_reply(npc, message, relation_value), "fallback"
+        filtered = sanitize(raw)
+        if filtered == FALLBACK_REPLY:
+            return template_reply(npc, message, relation_value), "fallback"
+        return filtered, getattr(self.narrator, "source", "llm")

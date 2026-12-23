@@ -151,6 +151,7 @@ class TalkResultDTO(BaseModel):
     state_changed: bool
     relation_delta: int
     memory_summary: str = ""
+    source: str = "stub"
 
 
 class DialogueDTO(BaseModel):

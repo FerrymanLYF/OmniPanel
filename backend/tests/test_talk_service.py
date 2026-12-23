@@ -11,7 +11,11 @@ from app.core.container import get_talk_service
 from app.main import app
 from app.modules.xiuxian.models.xiuxian import Npc
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
-from app.modules.xiuxian.services.llm_narrator import FALLBACK_REPLY, StubNarrator
+from app.modules.xiuxian.services.llm_narrator import (
+    FALLBACK_REPLY,
+    StubNarrator,
+    template_reply,
+)
 from app.modules.xiuxian.services.npc_service import NpcService
 from app.modules.xiuxian.services.talk_service import TalkService
 
@@ -142,10 +146,17 @@ def test_state_instruction_injection_falls_back(repository: SqliteXiuxianReposit
         )
         assert response.status_code == 200
         body = response.json()
-        assert body["reply"] == FALLBACK_REPLY
+        npc = repository.get_npc("npc_shibo")
+        assert npc is not None
+        expected = template_reply(npc, "你好", 50)
+        assert body["source"] == "fallback"
+        assert body["reply"] == expected
+        assert body["reply"] != FALLBACK_REPLY
+        assert "{" not in body["reply"] and "修为" not in body["reply"]
+        assert len(body["reply"]) <= 80
 
         stored = repository.list_dialogues("player_default", "npc_shibo", limit=5)
-        assert stored[0].npc_reply == FALLBACK_REPLY
+        assert stored[0].npc_reply == expected
     finally:
         app.dependency_overrides.clear()
 
@@ -158,9 +169,94 @@ def test_narrator_exception_falls_back(repository: SqliteXiuxianRepository) -> N
             json={"player_id": "player_default", "npc_id": "npc_liuniang", "message": "在吗"},
         )
         assert response.status_code == 200
-        assert response.json()["reply"] == FALLBACK_REPLY
+        body = response.json()
+        npc = repository.get_npc("npc_liuniang")
+        assert npc is not None
+        assert body["source"] == "fallback"
+        assert body["reply"] == template_reply(npc, "在吗", 50)
+        assert body["reply"] != FALLBACK_REPLY
     finally:
         app.dependency_overrides.clear()
+
+
+class _EchoNarrator:
+    """模拟正常工作的真实 LLM 叙事器：声明 source=llm 并返回合法台词。"""
+
+    source = "llm"
+
+    def reply(self, npc: Npc, message: str, relation_value: int = 50, recent=None) -> str:
+        return f"「{message}」？我听着呢。"
+
+
+def test_talk_response_source_stub_for_stub_narrator(
+    repository: SqliteXiuxianRepository,
+) -> None:
+    client = _client(repository)
+    try:
+        response = client.post(
+            "/api/talk",
+            json={"player_id": "player_default", "npc_id": "npc_liuniang", "message": "你好"},
+        )
+        assert response.status_code == 200
+        assert response.json()["source"] == "stub"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_talk_response_source_llm_for_llm_narrator(
+    repository: SqliteXiuxianRepository,
+) -> None:
+    client = _client(repository, _EchoNarrator())
+    try:
+        response = client.post(
+            "/api/talk",
+            json={
+                "player_id": "player_default",
+                "npc_id": "npc_liuniang",
+                "message": "你多大了",
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["source"] == "llm"
+        assert body["reply"] == "「你多大了」？我听着呢。"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_stub_reply_varies_by_question(repository: SqliteXiuxianRepository) -> None:
+    npc = repository.get_npc("npc_liuniang")
+    assert npc is not None
+    stub = StubNarrator()
+
+    age = stub.reply(npc, "柳娘，你多大了")
+    doing = stub.reply(npc, "柳娘你在干嘛")
+    greeting = stub.reply(npc, "你好")
+    identity = stub.reply(npc, "你是谁")
+    thanks = stub.reply(npc, "谢谢柳娘")
+
+    replies = [age, doing, greeting, identity, thanks]
+    assert len(set(replies)) == len(replies)
+    assert all(reply and len(reply) <= 80 for reply in replies)
+    assert npc.current_goal in doing
+    assert npc.current_goal in thanks
+    assert npc.role in identity
+
+
+def test_prompt_allows_answering_unrelated_questions() -> None:
+    from app.modules.xiuxian.services.llm_narrator import build_npc_prompt
+
+    npc = Npc(
+        id="npc_liuniang",
+        name="柳娘",
+        role="药田管事",
+        personality="温和健谈",
+        current_goal="清点今日采药收成",
+    )
+    prompt = build_npc_prompt(npc, "你多大了", relation_value=52)
+    assert "柳娘" in prompt and "清点今日采药收成" in prompt and "陌生" in prompt
+    assert "先用符合身份的一句话回答" in prompt
+    assert "不要拒绝回答" in prompt
 
 
 def test_dialogue_history_endpoint_returns_backend_records(

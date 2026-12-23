@@ -38,6 +38,8 @@ class LLMConfigError(ValueError):
 class OpenAICompatibleNarrator:
     """OpenAI 兼容 Chat Completions 适配器，只返回经过滤的纯文本。"""
 
+    source = "llm"
+
     def __init__(
         self,
         model: str,

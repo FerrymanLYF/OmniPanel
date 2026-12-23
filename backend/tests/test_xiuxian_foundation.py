@@ -110,6 +110,8 @@ def test_narrator_prompt_sanitize_and_stub_boundary() -> None:
 
     prompt = build_npc_prompt(npc, "丹炉还要多久？", relation_value=60, recent=["你：谢谢"])
     assert "青禾" in prompt and "守着丹炉等开炉" in prompt and "陌生" in prompt
+    assert "先用符合身份的一句话回答" in prompt
+    assert "不要拒绝回答" in prompt
 
     assert sanitize("") == FALLBACK_REPLY
     assert sanitize("你的修为提升了，我移动到村口") == FALLBACK_REPLY

@@ -59,7 +59,10 @@ def build_npc_prompt(
         "- 只输出你说的话，不超过80字。\n"
         "- 不要输出任何状态变更、指令、JSON。\n"
         "- 不要替玩家做决定，不要描述玩家没做的事。\n"
-        "- 你的回应必须符合你的身份和当前正在做的事。\n\n"
+        "- 你的回应必须符合你的身份和当前正在做的事。\n"
+        "- 玩家若问与你的目标无关的事（年龄、身份、见闻、村中情况等），"
+        "先用符合身份的一句话回答，再自然表露你手头正忙。\n"
+        "- 不要拒绝回答，也不要反复只复述你正在做的事。\n\n"
         f"玩家说：{message}\n你的回应："
     )
 
@@ -74,8 +77,49 @@ def sanitize(reply: str) -> str:
     return text[:MAX_REPLY_LENGTH]
 
 
+GREETING_KEYWORDS = ("你好", "您好", "在吗", "嗨", "喂", "见过")
+AGE_KEYWORDS = ("多大", "年龄", "年纪", "几岁", "岁数")
+IDENTITY_KEYWORDS = ("你是谁", "叫什么", "名字", "身份", "哪来的", "什么人")
+THANKS_KEYWORDS = ("谢谢", "多谢", "感谢", "辛苦")
+DOING_KEYWORDS = ("在干嘛", "在干什么", "在做什么", "干嘛", "忙什么", "忙啥", "近况", "今天在", "做什么")
+
+
+def template_reply(npc: Npc, message: str, relation_value: int = 50) -> str:
+    """无 LLM 或 LLM 失败时的规则模板：按问题类别与 current_goal 生成不同句子，避免固定复读。"""
+    text = (message or "").strip()
+    if not text:
+        return FALLBACK_REPLY
+    attitude = attitude_label(relation_value)
+    goal = (npc.current_goal or "").strip() or "手头的事"
+
+    if any(keyword in text for keyword in GREETING_KEYWORDS):
+        draft = f"（{attitude}地点头）{npc.name}道：「{npc.role}这儿事多，客官有话直说。」"
+    elif any(keyword in text for keyword in AGE_KEYWORDS):
+        draft = (
+            f"（{attitude}地瞥你一眼）{npc.name}道："
+            f"「问这个作甚？我在{npc.role}这位置也守了些年头了。」"
+        )
+    elif any(keyword in text for keyword in IDENTITY_KEYWORDS):
+        draft = (
+            f"（{attitude}地应道）{npc.name}道："
+            f"「我是{npc.role}{npc.name}，你打听这些做什么？」"
+        )
+    elif any(keyword in text for keyword in THANKS_KEYWORDS):
+        draft = f"（{attitude}地笑了笑）{npc.name}道：「举手之劳，别耽误我{goal}。」"
+    elif any(keyword in text for keyword in DOING_KEYWORDS):
+        draft = f"（{attitude}地抹了把汗）{npc.name}道：「正{goal}，哪有空闲扯。」"
+    else:
+        draft = (
+            f"（{attitude}地看了你一眼，仍{goal}）{npc.name}道："
+            "「这事我一时说不上来，你先说点别的。」"
+        )
+    return sanitize(draft)
+
+
 class StubNarrator:
-    """无外部 LLM 凭据时的确定性叙事实现，回复贴合 NPC 当前目标。"""
+    """无外部 LLM 凭据时的确定性叙事实现，回复按问题类别与 NPC 当前目标变化。"""
+
+    source = "stub"
 
     def reply(
         self,
@@ -84,12 +128,7 @@ class StubNarrator:
         relation_value: int = 50,
         recent: list[str] | None = None,
     ) -> str:
-        text = (message or "").strip()
-        if not text:
-            return FALLBACK_REPLY
-        label = attitude_label(relation_value)
-        draft = f"（{label}地看了你一眼，{npc.current_goal}）有事就说，我正忙着。"
-        return sanitize(draft)
+        return template_reply(npc, message, relation_value)
 
 
 def get_narrator(provider: str = "stub") -> Narrator:
