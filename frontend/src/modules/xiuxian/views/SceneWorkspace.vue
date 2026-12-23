@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ackOpening,
   breakthrough,
-  cultivate,
   getEvents,
   getPanel,
   getPlayer,
@@ -19,9 +18,13 @@ import {
   buildEventEntries,
   buildStoryOpeningEntries,
   buildStorySceneEntries,
-  buildWorldActivityEntries,
   selectInitialEventEntries,
 } from '../utils/sceneNarrative'
+import {
+  sceneAmbientHint,
+  sceneHeadline,
+  scenePressureLabel,
+} from '../utils/sceneLayout'
 import SceneComposer from '../components/scene/SceneComposer.vue'
 import SceneHud from '../components/scene/SceneHud.vue'
 import SceneTimeline from '../components/scene/SceneTimeline.vue'
@@ -34,7 +37,6 @@ const POLL_INTERVAL = 5000
 const MAX_POLL_BACKOFF = 30000
 const INITIAL_EVENT_LIMIT = 40
 const MAX_STORY = 200
-const MAX_ACTIVITY = 20
 const MAX_TALK_LENGTH = 200
 
 const players = ref([])
@@ -46,14 +48,10 @@ const storyView = ref(null)
 
 const story = ref([])
 const offlineSummary = ref([])
-const worldActivity = ref([])
 const seenEventIds = new Set()
 const lastEventId = ref(0)
 const selectedNpcId = ref('')
 const draft = ref('')
-const observedDetails = ref({})
-const localDiscovery = ref({})
-const npcDetailLoading = ref(false)
 
 const loading = ref(false)
 const loaded = ref(false)
@@ -79,7 +77,6 @@ let loadGeneration = 0
 let localEntrySeq = 0
 let talkAttempt = null
 let narrowMedia = null
-let detailGeneration = 0
 let ackingOpening = false
 
 const npcs = computed(() => {
@@ -94,6 +91,14 @@ const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
+const headline = computed(() => sceneHeadline(storyView.value))
+const pressureLabel = computed(() => scenePressureLabel(storyView.value))
+const ambientHint = computed(() => sceneAmbientHint(storyView.value))
+const playerTitle = computed(() => {
+  const name = player.value?.name || '修士'
+  const realm = player.value?.realm || ''
+  return realm ? `${name} · ${realm}` : name
+})
 
 function actorName(npcId) {
   if (!npcId) return ''
@@ -105,15 +110,27 @@ function actorName(npcId) {
   return found?.name || ''
 }
 
-function discoveryStage(npc) {
-  if (!npc) return 'none'
-  return localDiscovery.value[npc.id] || npc.discovery || 'none'
+function resolveTalkTarget(content) {
+  const text = String(content || '')
+  if (!text) return null
+  for (const npc of npcs.value) {
+    if (npc?.name && text.includes(npc.name)) return npc
+  }
+  const aliasMap = {
+    晚娘: 'npc_suwan',
+    苏晚: 'npc_suwan',
+    赵屠: 'npc_zhaotu',
+    石伯: 'npc_shibo',
+    赵大: 'npc_zhaoda',
+    赵二: 'npc_zhaoer',
+  }
+  for (const [alias, npcId] of Object.entries(aliasMap)) {
+    if (!text.includes(alias)) continue
+    const found = npcs.value.find((npc) => npc.id === npcId)
+    if (found) return found
+  }
+  return null
 }
-
-const selectedNpcStage = computed(() => discoveryStage(selectedNpc.value))
-const selectedNpcDetail = computed(() =>
-  selectedNpc.value ? observedDetails.value[selectedNpc.value.id] || null : null,
-)
 
 function nowLabel() {
   const date = new Date()
@@ -180,16 +197,11 @@ function makeLocalEntry(kind, text, speaker = '', variant = '') {
 function resetStoryState() {
   story.value = []
   offlineSummary.value = []
-  worldActivity.value = []
   storyView.value = null
   seenEventIds.clear()
   lastEventId.value = 0
   selectedNpcId.value = ''
   draft.value = ''
-  observedDetails.value = {}
-  localDiscovery.value = {}
-  npcDetailLoading.value = false
-  detailGeneration += 1
   ackingOpening = false
   clearNotice()
   syncError.value = ''
@@ -240,32 +252,6 @@ async function refreshStory(pid) {
   }
 }
 
-async function ensureSelectedNpcDetail() {
-  const npc = selectedNpc.value
-  const pid = playerId.value
-  if (!npc || !pid) return
-  if (discoveryStage(npc) !== 'observed') return
-  if (observedDetails.value[npc.id]) return
-  const gen = ++detailGeneration
-  npcDetailLoading.value = true
-  try {
-    const result = await inspectNpc(pid, npc.id)
-    if (gen !== detailGeneration || pid !== playerId.value) return
-    observedDetails.value = { ...observedDetails.value, [npc.id]: result }
-  } catch {
-    // 静默失败：卡片退回名字 + 动作，不影响场景
-  } finally {
-    if (gen === detailGeneration) npcDetailLoading.value = false
-  }
-}
-
-watch(
-  [selectedNpcId, playerId, () => selectedNpc.value?.discovery],
-  () => {
-    ensureSelectedNpcDetail()
-  },
-)
-
 function ensureSelection() {
   const list = npcs.value
   const current = list.find((npc) => npc.id === selectedNpcId.value)
@@ -305,16 +291,6 @@ function appendVisibleEvents(events) {
 
   const entries = buildEventEntries(unseen, npcMap.value)
   if (entries.length) story.value = [...story.value, ...entries].slice(-MAX_STORY)
-
-  const activities = buildWorldActivityEntries(unseen, npcMap.value)
-  if (activities.length) {
-    const merged = [...worldActivity.value]
-    for (const item of activities) {
-      if (merged.length && merged[merged.length - 1].text === item.text) continue
-      merged.push(item)
-    }
-    worldActivity.value = merged.slice(-MAX_ACTIVITY)
-  }
   return entries.length
 }
 
@@ -392,7 +368,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   storyView.value = storyRes.value
   syncError.value =
     eventsRes.status === 'rejected'
-      ? `最近世界动态读取失败，将自动重试：${describeError(eventsRes.reason)}`
+      ? `最近场景事件读取失败，将自动重试：${describeError(eventsRes.reason)}`
       : ''
 
   const recent = eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value) ? eventsRes.value : []
@@ -415,7 +391,6 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   offlineSummary.value = Array.isArray(storyView.value?.offline_summary)
     ? storyView.value.offline_summary.map((line) => String(line ?? '').trim()).filter(Boolean)
     : []
-  worldActivity.value = buildWorldActivityEntries(recent, lookup).slice(-MAX_ACTIVITY)
 
   ensureSelection()
   syncAt.value = nowLabel()
@@ -487,10 +462,6 @@ async function switchPlayer(nextId) {
   hudOpen.value = false
   playerId.value = nextId
   await reloadCurrentPlayer()
-}
-
-function onPlayerSelect(event) {
-  switchPlayer(event.target.value)
 }
 
 function retryAll() {
@@ -667,15 +638,6 @@ function onDraftUpdate(value) {
   if (notice.value) clearNotice()
 }
 
-async function promptTalk({ npcId, text }) {
-  if (pending.value) return
-  const npc = npcs.value.find((item) => item.id === npcId)
-  if (!npc || (npc.status && npc.status !== 'alive')) return
-  selectedNpcId.value = npc.id
-  draft.value = text
-  await sendTalk(text)
-}
-
 async function performInspect(npc) {
   if (pending.value || !npc) return
   const pid = playerId.value
@@ -686,8 +648,7 @@ async function performInspect(npc) {
   try {
     const result = await inspectNpc(pid, npc.id)
     if (pid !== playerId.value) return
-    observedDetails.value = { ...observedDetails.value, [npc.id]: result }
-    localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'observed' }
+    selectedNpcId.value = npc.id
     const lines = Array.isArray(result?.lines)
       ? result.lines.map((line) => String(line ?? '').trim()).filter(Boolean)
       : []
@@ -729,14 +690,19 @@ async function sendTalk(text) {
     return
   }
 
-  // 「观察/查看」不走对话：交给只读规则接口返回结构化信息
+  // 「观察/查看/打量/端详/看看 + 人物」不走对话：交给只读规则接口返回结构化观察
   const observeMatch = /^(?:观察|查看|打量|端详|看看)\s*(.+)$/.exec(content)
   if (observeMatch) {
     const target = observeMatch[1].trim()
     const targetNpc =
       npcs.value.find((item) => target.includes(item.name) || item.name.includes(target)) ||
       null
-    if (!targetNpc) {
+    if (targetNpc) {
+      draft.value = ''
+      await performInspect(targetNpc)
+      return
+    }
+    if (/^(?:观察|查看|打量|端详)/.test(content)) {
       const names = npcs.value.map((item) => item.name).filter(Boolean)
       setNotice(
         names.length ? `此处没有这位人物，当前在场：${names.join('、')}。` : '此处没有可观察的人物。',
@@ -744,12 +710,14 @@ async function sendTalk(text) {
       )
       return
     }
-    draft.value = ''
-    await performInspect(targetNpc)
-    return
+    // “看看屋里有什么”等交给后端泛搜/剧情规则，不当作观察人物拦截
   }
 
-  const npc = selectedNpc.value
+  const inferred = resolveTalkTarget(content)
+  if (inferred && inferred.id !== selectedNpcId.value) {
+    selectedNpcId.value = inferred.id
+  }
+  const npc = inferred || selectedNpc.value
   if (!npc || (npc.status && npc.status !== 'alive')) {
     setNotice('请先点选一位在场的人物。', 'error')
     return
@@ -766,23 +734,27 @@ async function sendTalk(text) {
   try {
     const result = await talkToNpc(pid, npc.id, content, key)
     if (pid !== playerId.value) return
-    if (discoveryStage(npc) !== 'observed') {
-      localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'met' }
-    }
     const reply =
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
         : '对方没有回应。'
     const actionText =
       typeof result?.action_result?.text === 'string' ? result.action_result.text.trim() : ''
+    const sceneText =
+      typeof result?.scene_text === 'string' ? result.scene_text.trim() : ''
     const localEntries = [makeLocalEntry('action', content)]
     if (actionText) {
       localEntries.push(makeLocalEntry('world', actionText, '', 'rule'))
     }
     if (reply && reply !== actionText) {
-      localEntries.push(makeLocalEntry('npc', reply, npc.name))
+      localEntries.push(
+        makeLocalEntry('npc', reply, npc.name, npc.name === '赵屠' ? 'zhao' : ''),
+      )
     }
-    if (!actionText) {
+    if (sceneText) {
+      localEntries.push(makeLocalEntry('world', sceneText, '', 'urgent'))
+    }
+    if (!actionText && !sceneText) {
       const delta = Number(result?.relation_delta) || 0
       if (delta > 0) {
         localEntries.push(makeLocalEntry('world', `${npc.name}对你更亲近了些。`))
@@ -800,7 +772,7 @@ async function sendTalk(text) {
   } catch (err) {
     if (pid === playerId.value) {
       setNotice(
-        `交谈请求未完成：${describeError(err)}。内容已保留，可直接重试；若已生效，世界动态会自动补记。`,
+        `请求未完成：${describeError(err)}。内容已保留，可直接重试；若已生效，场景会自动补记。`,
         'error',
       )
       await syncAfterAction()
@@ -825,12 +797,17 @@ async function runStoryAction(payload) {
     const ruleText = typeof result?.rule_text === 'string' ? result.rule_text.trim() : ''
     const reply = typeof result?.reply === 'string' ? result.reply.trim() : ''
     const localEntries = []
+    if (typeof payload?.label === 'string' && payload.label.trim()) {
+      localEntries.push(makeLocalEntry('action', payload.label.trim()))
+    }
     if (ruleText) {
       localEntries.push(makeLocalEntry('world', ruleText, '', 'rule'))
     }
     if (reply && reply !== ruleText) {
       const speaker = actorName(result?.speaker_npc_id)
-      localEntries.push(makeLocalEntry('npc', reply, speaker))
+      localEntries.push(
+        makeLocalEntry('npc', reply, speaker, speaker === '赵屠' ? 'zhao' : ''),
+      )
     }
     if (localEntries.length) {
       story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
@@ -880,41 +857,6 @@ async function runResetWorld() {
   } finally {
     if (actionBusy.value === 'reset') actionBusy.value = ''
     if (props.active && loaded.value && playerId.value) startPolling()
-  }
-}
-
-async function runCultivate() {
-  if (pending.value) return
-  const pid = playerId.value
-  if (!pid) return
-  actionBusy.value = 'cultivate'
-  setNotice('正在吐纳修炼……', 'info')
-  stopPolling()
-
-  try {
-    const result = await cultivate(pid)
-    if (pid !== playerId.value) return
-    const message =
-      typeof result?.message === 'string' && result.message.trim()
-        ? result.message.trim()
-        : '修炼完成。'
-    setNotice(message, 'ok')
-    await syncAfterAction()
-    if (pid === playerId.value) {
-      await nextTick()
-      timelineRef.value?.scrollToLatest?.()
-    }
-  } catch (err) {
-    if (pid === playerId.value) {
-      setNotice(
-        `修炼请求未完成：${describeError(err)}。若已生效，世界动态会自动补记。`,
-        'error',
-      )
-      await syncAfterAction()
-    }
-  } finally {
-    if (pid === playerId.value) actionBusy.value = ''
-    if (pid === playerId.value && props.active) startPolling()
   }
 }
 
@@ -1027,32 +969,15 @@ onBeforeUnmount(() => {
             <p class="scene-loc">
               真实修仙 OL · {{ storyView?.location?.name || '新手村' }}
             </p>
-            <h1 class="scene-title">此刻的新手村</h1>
-            <p v-if="storyView?.dilemma" class="scene-sub">
-              {{ storyView.dilemma.stage_label
-              }}{{ storyView.dilemma.patience_line ? ` · ${storyView.dilemma.patience_line}` : '' }}
-            </p>
+            <h1 class="scene-title">{{ headline }}</h1>
+            <p v-if="ambientHint" class="scene-sub">{{ ambientHint }}</p>
           </div>
 
           <div class="scene-head-actions">
-            <div class="scene-time">
-              <b>{{ ready && ready.tick_seq != null ? `世界节拍 #${ready.tick_seq}` : '世界节拍 #—' }}</b>
-              <span>已同步 {{ syncAt || '—' }}</span>
+            <div class="scene-pressure">
+              <b>{{ pressureLabel }}</b>
+              <span>{{ playerTitle }}</span>
             </div>
-
-            <label class="scene-player-select">
-              <span>修士</span>
-              <select
-                :value="playerId"
-                :disabled="loading || pending"
-                aria-label="切换修士"
-                @change="onPlayerSelect"
-              >
-                <option v-for="item in players" :key="item.id" :value="item.id">
-                  {{ item.name }} · {{ item.realm }}
-                </option>
-              </select>
-            </label>
 
             <button
               ref="hudToggleRef"
@@ -1062,7 +987,7 @@ onBeforeUnmount(() => {
               :aria-expanded="hudOpen"
               @click="openHud"
             >
-              状态与方位
+              状态
             </button>
           </div>
         </header>
@@ -1103,16 +1028,15 @@ onBeforeUnmount(() => {
           :npcs="npcs"
           :selected-npc-id="selectedNpcId"
           :selected-npc="selectedNpc"
-          :story-view="storyView"
           :model-value="draft"
           :busy="actionBusy"
           :notice="notice"
           :notice-tone="noticeTone"
+          :combat="storyView?.combat || null"
           @update:model-value="onDraftUpdate"
           @select-npc="selectNpc"
-          @inspect="inspectSelected"
           @send="sendTalk"
-          @cultivate="runCultivate"
+          @look-npc="inspectSelected"
           @story-action="runStoryAction"
         />
       </section>
@@ -1145,19 +1069,17 @@ onBeforeUnmount(() => {
         <SceneHud
           :player="player"
           :panel="panel"
-          :npcs="npcs"
-          :selected-npc="selectedNpc"
-          :npc-stage="selectedNpcStage"
-          :npc-detail="selectedNpcDetail"
-          :npc-detail-loading="npcDetailLoading"
           :story-view="storyView"
-          :world-activity="worldActivity"
+          :npcs="npcs"
+          :players="players"
+          :player-id="playerId"
           :sync-at="syncAt"
           :syncing="syncing || loading"
           :action-busy="actionBusy"
           @sync="syncNow()"
           @breakthrough="runBreakthrough"
           @reset-world="runResetWorld"
+          @player-select="switchPlayer"
         />
       </aside>
     </div>

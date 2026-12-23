@@ -127,11 +127,13 @@ export function buildStoryOpeningEntries(storyView) {
       if (!text) return null
       const kind =
         beat.kind === 'speaker' ? 'npc' : beat.kind === 'memory' ? 'memory' : 'scene'
+      const speaker = asText(beat.speaker)
       return {
         id: `opening-${beat.id || index}`,
         kind,
         text,
-        ...(beat.speaker ? { speaker: asText(beat.speaker) } : {}),
+        ...(speaker ? { speaker } : {}),
+        ...(kind === 'npc' && speaker === '赵屠' ? { variant: 'zhao' } : {}),
       }
     })
     .filter(Boolean)
