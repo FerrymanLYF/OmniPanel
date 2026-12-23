@@ -1,4 +1,4 @@
-# 启动后端（FastAPI + uvicorn）。首次使用请先在 backend 下创建 venv 并安装依赖。
+﻿# 启动后端（FastAPI + uvicorn）。首次使用请先在 backend 下创建 venv 并安装依赖。
 # 若存在 backend/.env，会自动把其中非空键值注入当前进程（不写系统环境变量）。
 param(
     [string]$HostAddress = "127.0.0.1",

@@ -1,4 +1,4 @@
-# 一键回归：后端测试 + 编译检查 + 前端生产构建（M6-01 回归清单的可执行版本）
+﻿# 一键回归：后端测试 + 编译检查 + 前端生产构建（M6-01 回归清单的可执行版本）
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root "backend"

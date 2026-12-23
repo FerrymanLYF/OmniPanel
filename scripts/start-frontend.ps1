@@ -1,4 +1,4 @@
-# 启动前端开发服务器（Vite）。node_modules 缺失时自动安装依赖。
+﻿# 启动前端开发服务器（Vite）。node_modules 缺失时自动安装依赖。
 param(
     [int]$Port = 5173
 )
