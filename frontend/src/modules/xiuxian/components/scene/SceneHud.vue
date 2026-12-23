@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { sceneAmbientHint, scenePresenceLine } from '../../utils/sceneLayout'
 
 const props = defineProps({
   player: { type: Object, default: null },
@@ -73,17 +72,6 @@ const conditions = computed(() => {
 
 const playerName = computed(() => props.player?.name || props.panel?.name || '修士')
 const realm = computed(() => props.player?.realm || props.panel?.realm || '境界未知')
-const locationName = computed(() => props.storyView?.location?.name || '新手村')
-const ambientHint = computed(() => sceneAmbientHint(props.storyView))
-const presentLines = computed(() =>
-  props.npcs
-    .filter((npc) => npc && npc.id)
-    .map((npc) => ({
-      id: npc.id,
-      text: scenePresenceLine(npc),
-      dead: Boolean(npc.status && npc.status !== 'alive'),
-    })),
-)
 
 const drawerRows = computed(() => {
   const player = props.player
@@ -138,7 +126,7 @@ const drawerRows = computed(() => {
 
 <template>
   <div class="scene-hud-content">
-    <section class="scene-char-card" aria-label="角色状态">
+    <section class="scene-char-card" aria-label="主角状态">
       <template v-if="player">
         <div class="scene-char-top">
           <div class="scene-avatar" aria-hidden="true">{{ playerName.slice(0, 1) }}</div>
@@ -204,26 +192,6 @@ const drawerRows = computed(() => {
         </div>
       </template>
       <p v-else class="scene-hud-placeholder">角色状态尚未就绪</p>
-    </section>
-
-    <section class="scene-place-mini" aria-label="当前位置">
-      <p class="scene-place-line">身在：{{ locationName }}</p>
-      <p v-if="ambientHint" class="scene-env-hint">{{ ambientHint }}</p>
-    </section>
-
-    <section class="scene-present-box" aria-label="当前在场">
-      <h3 class="scene-box-label">当前在场</h3>
-      <ul v-if="presentLines.length" class="scene-present-list">
-        <li
-          v-for="item in presentLines"
-          :key="item.id"
-          class="scene-present-item"
-          :class="{ 'is-dead': item.dead }"
-        >
-          {{ item.text }}
-        </li>
-      </ul>
-      <p v-else class="scene-present-empty">此处无人。</p>
     </section>
 
     <details class="scene-tools">

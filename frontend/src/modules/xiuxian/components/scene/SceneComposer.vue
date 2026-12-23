@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { scenePresenceLine, sceneQuickActions } from '../../utils/sceneLayout'
+import { sceneQuickActions } from '../../utils/sceneLayout'
 
 const props = defineProps({
   npcs: { type: Array, default: () => [] },
@@ -13,7 +13,7 @@ const props = defineProps({
   combat: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:modelValue', 'select-npc', 'send', 'look-npc', 'story-action'])
+const emit = defineEmits(['update:modelValue', 'send', 'look-npc', 'story-action'])
 
 const MAX_LENGTH = 200
 
@@ -50,11 +50,6 @@ function onSubmit() {
   emit('send', props.modelValue.trim())
 }
 
-function selectNpc(npc) {
-  if (isBusy.value || !isAlive(npc)) return
-  emit('select-npc', npc.id)
-}
-
 function runQuick(action) {
   if (isBusy.value || !action) return
   if (action.key === 'look_npc') {
@@ -77,23 +72,6 @@ function runCombat(actionKey, label) {
 
 <template>
   <div class="scene-composer-wrap">
-    <div class="scene-presence-row" aria-label="在场人物">
-      <button
-        v-for="npc in npcs"
-        :key="npc.id"
-        class="scene-presence"
-        :class="{ 'is-selected': npc.id === selectedNpcId, 'is-dead': !isAlive(npc) }"
-        type="button"
-        :disabled="isBusy || !isAlive(npc)"
-        :aria-pressed="npc.id === selectedNpcId"
-        :title="isAlive(npc) ? `与${npc.name}交谈或看向${npc.name}` : `${npc.name}已故`"
-        @click="selectNpc(npc)"
-      >
-        <span>{{ scenePresenceLine(npc) }}</span>
-      </button>
-      <span v-if="!npcs.length" class="scene-presence-empty">此处暂无人物</span>
-    </div>
-
     <form class="scene-composer" @submit.prevent="onSubmit">
       <div v-if="combat" class="scene-combat-actions" role="group" aria-label="交手行动">
         <button

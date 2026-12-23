@@ -27,6 +27,7 @@ import {
 } from '../utils/sceneLayout'
 import SceneComposer from '../components/scene/SceneComposer.vue'
 import SceneHud from '../components/scene/SceneHud.vue'
+import SceneNpcRail from '../components/scene/SceneNpcRail.vue'
 import SceneTimeline from '../components/scene/SceneTimeline.vue'
 
 const props = defineProps({
@@ -52,6 +53,9 @@ const seenEventIds = new Set()
 const lastEventId = ref(0)
 const selectedNpcId = ref('')
 const draft = ref('')
+const observedDetails = ref({})
+const localDiscovery = ref({})
+const npcDetailLoading = ref(false)
 
 const loading = ref(false)
 const loaded = ref(false)
@@ -63,9 +67,11 @@ const notice = ref('')
 const noticeTone = ref('info')
 const syncAt = ref('')
 
-const hudOpen = ref(false)
+const openPanel = ref('')
 const isNarrow = ref(false)
 const timelineRef = ref(null)
+const npcToggleRef = ref(null)
+const npcCloseEl = ref(null)
 const hudToggleRef = ref(null)
 const hudCloseEl = ref(null)
 
@@ -74,6 +80,7 @@ let pollTimer = null
 let pollDelay = POLL_INTERVAL
 let stateRefreshNeeded = false
 let loadGeneration = 0
+let detailFetchToken = 0
 let localEntrySeq = 0
 let talkAttempt = null
 let narrowMedia = null
@@ -89,6 +96,16 @@ const npcs = computed(() => {
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
 const selectedNpc = computed(
   () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
+)
+function discoveryStage(npc) {
+  if (!npc?.id) return 'none'
+  return localDiscovery.value[npc.id] || npc.discovery || 'none'
+}
+const selectedNpcStage = computed(() =>
+  selectedNpc.value ? discoveryStage(selectedNpc.value) : 'none',
+)
+const selectedNpcDetail = computed(() =>
+  selectedNpc.value ? observedDetails.value[selectedNpc.value.id] || null : null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
 const headline = computed(() => sceneHeadline(storyView.value))
@@ -202,6 +219,10 @@ function resetStoryState() {
   lastEventId.value = 0
   selectedNpcId.value = ''
   draft.value = ''
+  observedDetails.value = {}
+  localDiscovery.value = {}
+  npcDetailLoading.value = false
+  detailFetchToken += 1
   ackingOpening = false
   clearNotice()
   syncError.value = ''
@@ -249,6 +270,29 @@ async function refreshStory(pid) {
     ensureSelection()
   } catch {
     // 剧情视图刷新失败时保留旧视图，轮询会补齐
+  }
+}
+
+async function ensureSelectedNpcDetail() {
+  const npc = selectedNpc.value
+  const pid = playerId.value
+  if (!npc || !pid || selectedNpcStage.value !== 'observed' || observedDetails.value[npc.id]) {
+    detailFetchToken += 1
+    npcDetailLoading.value = false
+    return
+  }
+  const token = ++detailFetchToken
+  npcDetailLoading.value = true
+  try {
+    const result = await inspectNpc(pid, npc.id)
+    if (token !== detailFetchToken || pid !== playerId.value || npc.id !== selectedNpcId.value) return
+    if (result) {
+      observedDetails.value = { ...observedDetails.value, [npc.id]: result }
+    }
+  } catch {
+    // 静默补齐失败时保留名字与动作，用户可再次观察
+  } finally {
+    if (token === detailFetchToken && pid === playerId.value) npcDetailLoading.value = false
   }
 }
 
@@ -459,7 +503,7 @@ async function reloadCurrentPlayer() {
 
 async function switchPlayer(nextId) {
   if (!nextId || nextId === playerId.value || loading.value || pending.value) return
-  hudOpen.value = false
+  openPanel.value = ''
   playerId.value = nextId
   await reloadCurrentPlayer()
 }
@@ -601,8 +645,8 @@ async function activate() {
 
 function deactivate() {
   stopPolling()
-  if (hudOpen.value) {
-    hudOpen.value = false
+  if (openPanel.value) {
+    openPanel.value = ''
   }
 }
 
@@ -620,6 +664,14 @@ watch(
   (active) => {
     if (active) activate()
     else deactivate()
+  },
+)
+
+watch(
+  [selectedNpcId, () => selectedNpcStage.value, playerId, () => props.active],
+  () => {
+    if (!props.active) return
+    ensureSelectedNpcDetail()
   },
 )
 
@@ -649,6 +701,10 @@ async function performInspect(npc) {
     const result = await inspectNpc(pid, npc.id)
     if (pid !== playerId.value) return
     selectedNpcId.value = npc.id
+    if (result) {
+      observedDetails.value = { ...observedDetails.value, [npc.id]: result }
+    }
+    localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'observed' }
     const lines = Array.isArray(result?.lines)
       ? result.lines.map((line) => String(line ?? '').trim()).filter(Boolean)
       : []
@@ -734,6 +790,9 @@ async function sendTalk(text) {
   try {
     const result = await talkToNpc(pid, npc.id, content, key)
     if (pid !== playerId.value) return
+    if (discoveryStage(npc) !== 'observed') {
+      localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'met' }
+    }
     const reply =
       typeof result?.reply === 'string' && result.reply.trim()
         ? result.reply.trim()
@@ -897,7 +956,7 @@ async function runBreakthrough() {
 
 function applyNarrowMedia(matches) {
   isNarrow.value = matches
-  if (!matches && hudOpen.value) hudOpen.value = false
+  if (!matches && openPanel.value) openPanel.value = ''
 }
 
 function onNarrowMediaChange(event) {
@@ -905,27 +964,32 @@ function onNarrowMediaChange(event) {
 }
 
 function onEscape() {
-  if (hudOpen.value) closeHud()
+  if (openPanel.value) closePanel()
 }
 
-async function openHud() {
+async function openPanelFor(panel) {
   if (!isNarrow.value) return
-  hudOpen.value = true
+  openPanel.value = panel
   await nextTick()
-  hudCloseEl.value?.focus()
+  const target = panel === 'npc' ? npcCloseEl.value : hudCloseEl.value
+  target?.focus()
 }
 
-function closeHud() {
-  if (!hudOpen.value) return
-  hudOpen.value = false
+function closePanel() {
+  if (!openPanel.value) return
+  const closing = openPanel.value
+  openPanel.value = ''
   if (isNarrow.value) {
-    nextTick(() => hudToggleRef.value?.focus())
+    nextTick(() => {
+      const target = closing === 'npc' ? npcToggleRef.value : hudToggleRef.value
+      target?.focus()
+    })
   }
 }
 
 onMounted(() => {
   if (typeof window !== 'undefined' && window.matchMedia) {
-    narrowMedia = window.matchMedia('(max-width: 1120px)')
+    narrowMedia = window.matchMedia('(max-width: 1200px)')
     applyNarrowMedia(narrowMedia.matches)
     narrowMedia.addEventListener('change', onNarrowMediaChange)
   }
@@ -963,6 +1027,35 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else-if="loaded" class="scene-app">
+      <aside
+        id="scene-npc-rail"
+        class="scene-npc-rail"
+        :class="{ 'is-open': openPanel === 'npc' }"
+        aria-label="场景人物"
+        :inert="isNarrow && openPanel !== 'npc'"
+        :aria-hidden="isNarrow && openPanel !== 'npc' ? 'true' : undefined"
+      >
+        <button
+          id="scene-npc-close"
+          ref="npcCloseEl"
+          class="scene-npc-rail-close"
+          type="button"
+          @click="closePanel"
+        >
+          关闭
+        </button>
+        <SceneNpcRail
+          :npcs="npcs"
+          :selected-npc-id="selectedNpcId"
+          :selected-npc="selectedNpc"
+          :npc-stage="selectedNpcStage"
+          :npc-detail="selectedNpcDetail"
+          :detail-loading="npcDetailLoading"
+          :busy="pending"
+          @select-npc="selectNpc"
+        />
+      </aside>
+
       <section class="scene-main" aria-label="场景叙事">
         <header class="scene-head">
           <div class="scene-head-copy">
@@ -979,16 +1072,28 @@ onBeforeUnmount(() => {
               <span>{{ playerTitle }}</span>
             </div>
 
-            <button
-              ref="hudToggleRef"
-              class="scene-hud-toggle"
-              type="button"
-              aria-controls="scene-hud"
-              :aria-expanded="hudOpen"
-              @click="openHud"
-            >
-              状态
-            </button>
+            <div class="scene-drawer-toggles">
+              <button
+                ref="npcToggleRef"
+                class="scene-drawer-toggle"
+                type="button"
+                aria-controls="scene-npc-rail"
+                :aria-expanded="openPanel === 'npc'"
+                @click="openPanelFor('npc')"
+              >
+                人物
+              </button>
+              <button
+                ref="hudToggleRef"
+                class="scene-drawer-toggle"
+                type="button"
+                aria-controls="scene-hud"
+                :aria-expanded="openPanel === 'hud'"
+                @click="openPanelFor('hud')"
+              >
+                状态
+              </button>
+            </div>
           </div>
         </header>
 
@@ -1034,7 +1139,6 @@ onBeforeUnmount(() => {
           :notice-tone="noticeTone"
           :combat="storyView?.combat || null"
           @update:model-value="onDraftUpdate"
-          @select-npc="selectNpc"
           @send="sendTalk"
           @look-npc="inspectSelected"
           @story-action="runStoryAction"
@@ -1042,27 +1146,27 @@ onBeforeUnmount(() => {
       </section>
 
       <button
-        v-if="isNarrow && hudOpen"
-        class="scene-hud-backdrop"
+        v-if="isNarrow && openPanel"
+        class="scene-drawer-backdrop"
         type="button"
-        aria-label="关闭状态面板"
-        @click="closeHud"
+        aria-label="关闭侧栏"
+        @click="closePanel"
       ></button>
 
       <aside
         id="scene-hud"
         class="scene-hud"
-        :class="{ 'is-open': hudOpen }"
-        aria-label="状态与方位"
-        :inert="isNarrow && !hudOpen"
-        :aria-hidden="isNarrow && !hudOpen ? 'true' : undefined"
+        :class="{ 'is-open': openPanel === 'hud' }"
+        aria-label="主角面板"
+        :inert="isNarrow && openPanel !== 'hud'"
+        :aria-hidden="isNarrow && openPanel !== 'hud' ? 'true' : undefined"
       >
         <button
           id="scene-hud-close"
           ref="hudCloseEl"
           class="scene-hud-close"
           type="button"
-          @click="closeHud"
+          @click="closePanel"
         >
           关闭
         </button>
