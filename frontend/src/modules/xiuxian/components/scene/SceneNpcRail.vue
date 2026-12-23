@@ -4,15 +4,14 @@ import SceneNpcCard from './SceneNpcCard.vue'
 
 const props = defineProps({
   npcs: { type: Array, default: () => [] },
-  selectedNpcId: { type: String, default: '' },
-  selectedNpc: { type: Object, default: null },
+  selectedTargetId: { type: String, default: '' },
+  selectedTarget: { type: Object, default: null },
   npcStage: { type: String, default: 'none' },
   npcDetail: { type: Object, default: null },
   detailLoading: { type: Boolean, default: false },
-  busy: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['select-npc'])
+const emit = defineEmits(['select-target'])
 
 function isAlive(npc) {
   return !npc?.status || npc.status === 'alive'
@@ -36,8 +35,8 @@ const countText = computed(() => {
 })
 
 function selectNpc(npc) {
-  if (props.busy || !isAlive(npc)) return
-  emit('select-npc', npc.id)
+  if (!isAlive(npc)) return
+  emit('select-target', npc.id)
 }
 </script>
 
@@ -53,12 +52,12 @@ function selectNpc(npc) {
         <button
           class="scene-npc-list-item"
           :class="{
-            'is-selected': npc.id === selectedNpcId,
+            'is-selected': npc.id === selectedTargetId,
             'is-dead': !isAlive(npc),
           }"
           type="button"
-          :disabled="busy || !isAlive(npc)"
-          :aria-pressed="npc.id === selectedNpcId"
+          :disabled="!isAlive(npc)"
+          :aria-pressed="npc.id === selectedTargetId"
           :title="isAlive(npc) ? `与${npc.name}交谈或看向${npc.name}` : `${npc.name}已故`"
           @click="selectNpc(npc)"
         >
@@ -75,7 +74,7 @@ function selectNpc(npc) {
     <div class="scene-npc-rail-divider" aria-hidden="true"></div>
 
     <SceneNpcCard
-      :npc="selectedNpc"
+      :npc="selectedTarget"
       :stage="npcStage"
       :detail="npcDetail"
       :loading="detailLoading"

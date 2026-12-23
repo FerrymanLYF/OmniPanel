@@ -60,6 +60,11 @@ export function scenePressureLabel(storyView) {
   return `${prefix}：赵屠正在逼近`
 }
 
+export function sceneEnvironmentScope(storyView) {
+  const locationId = storyView?.location?.id || 'home'
+  return LOCATION_PREFIX[locationId] || '近处'
+}
+
 export function sceneAmbientHint(storyView) {
   if (!storyView) return ''
   const hint = asText(storyView.dilemma?.hint)

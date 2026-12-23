@@ -4,8 +4,8 @@ import { sceneQuickActions } from '../../utils/sceneLayout'
 
 const props = defineProps({
   npcs: { type: Array, default: () => [] },
-  selectedNpcId: { type: String, default: '' },
-  selectedNpc: { type: Object, default: null },
+  selectedTargetId: { type: String, default: '' },
+  selectedTarget: { type: Object, default: null },
   modelValue: { type: String, default: '' },
   busy: { type: String, default: '' },
   notice: { type: String, default: '' },
@@ -24,17 +24,15 @@ function isAlive(npc) {
 const isBusy = computed(() => Boolean(props.busy))
 const selectedAlive = computed(
   () =>
-    Boolean(props.selectedNpc) &&
-    isAlive(props.selectedNpc) &&
-    props.selectedNpc.id === props.selectedNpcId,
+    Boolean(props.selectedTarget) &&
+    isAlive(props.selectedTarget) &&
+    props.selectedTarget.id === props.selectedTargetId,
 )
-const canSend = computed(
-  () => selectedAlive.value && !isBusy.value && props.modelValue.trim().length > 0,
-)
-const quickActions = computed(() => sceneQuickActions(props.selectedNpc))
+const canSend = computed(() => !isBusy.value && props.modelValue.trim().length > 0)
+const quickActions = computed(() => sceneQuickActions(selectedAlive.value ? props.selectedTarget : null))
 const placeholder = computed(() => {
-  if (selectedAlive.value) return '输入你想做的动作或想说的话……'
-  return props.npcs.some(isAlive) ? '先点选一位在场人物' : '此处暂无可以交谈的人物'
+  if (selectedAlive.value) return `对${props.selectedTarget.name}说点什么，或输入动作…`
+  return '输入全局动作，或点名人物，如「环顾四周」「对苏晚说…」'
 })
 const sendLabel = computed(() => {
   if (props.busy === 'talk') return '等待回应'
@@ -72,6 +70,15 @@ function runCombat(actionKey, label) {
 
 <template>
   <div class="scene-composer-wrap">
+    <div class="scene-target-bar" :class="{ 'is-empty': !selectedAlive }">
+      <span class="scene-target-label">
+        当前交互对象：<b>{{ selectedAlive ? selectedTarget.name : '未选择' }}</b>
+      </span>
+      <span class="scene-target-hint">
+        {{ selectedAlive ? '点击左侧人物切换' : '可直接输入「环顾四周」，或点名人物（如「对苏晚说…」）' }}
+      </span>
+    </div>
+
     <form class="scene-composer" @submit.prevent="onSubmit">
       <div v-if="combat" class="scene-combat-actions" role="group" aria-label="交手行动">
         <button
@@ -107,7 +114,7 @@ function runCombat(actionKey, label) {
           :value="modelValue"
           :maxlength="MAX_LENGTH"
           :placeholder="placeholder"
-          :disabled="isBusy || !selectedAlive"
+          :disabled="isBusy"
           aria-label="输入你想做的动作或想说的话"
           autocomplete="off"
           @input="onInput"

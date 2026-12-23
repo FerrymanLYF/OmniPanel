@@ -117,6 +117,18 @@ function signed(value) {
   return value > 0 ? `+${value}` : String(value)
 }
 
+export function inspectObservationText({ name = '', previousObservation = '', nextObservation = '' } = {}) {
+  const next = asText(nextObservation)
+  const previous = asText(previousObservation)
+  if (!next) {
+    return `${asText(name, '对方')}还是老样子，没更多明显变化。`
+  }
+  if (previous && previous === next) {
+    return `${asText(name, '对方')}还是老样子，没更多明显变化。`
+  }
+  return next
+}
+
 export function buildStoryOpeningEntries(storyView) {
   const opening = storyView?.opening
   if (!opening || opening.seen) return []

@@ -18,13 +18,16 @@ import {
   buildEventEntries,
   buildStoryOpeningEntries,
   buildStorySceneEntries,
+  inspectObservationText,
   selectInitialEventEntries,
 } from '../utils/sceneNarrative'
 import {
   sceneAmbientHint,
+  sceneEnvironmentScope,
   sceneHeadline,
   scenePressureLabel,
 } from '../utils/sceneLayout'
+import { resolveSceneInput } from '../utils/sceneTargeting'
 import SceneComposer from '../components/scene/SceneComposer.vue'
 import SceneHud from '../components/scene/SceneHud.vue'
 import SceneNpcRail from '../components/scene/SceneNpcRail.vue'
@@ -51,7 +54,7 @@ const story = ref([])
 const offlineSummary = ref([])
 const seenEventIds = new Set()
 const lastEventId = ref(0)
-const selectedNpcId = ref('')
+const selectedTargetId = ref('')
 const draft = ref('')
 const observedDetails = ref({})
 const localDiscovery = ref({})
@@ -94,18 +97,18 @@ const npcs = computed(() => {
   return Array.isArray(player.value?.nearby_npcs) ? player.value.nearby_npcs : []
 })
 const npcMap = computed(() => Object.fromEntries(npcs.value.map((npc) => [npc.id, npc])))
-const selectedNpc = computed(
-  () => npcs.value.find((npc) => npc.id === selectedNpcId.value) || null,
+const selectedTarget = computed(
+  () => npcs.value.find((npc) => npc.id === selectedTargetId.value) || null,
 )
 function discoveryStage(npc) {
   if (!npc?.id) return 'none'
   return localDiscovery.value[npc.id] || npc.discovery || 'none'
 }
-const selectedNpcStage = computed(() =>
-  selectedNpc.value ? discoveryStage(selectedNpc.value) : 'none',
+const selectedTargetStage = computed(() =>
+  selectedTarget.value ? discoveryStage(selectedTarget.value) : 'none',
 )
-const selectedNpcDetail = computed(() =>
-  selectedNpc.value ? observedDetails.value[selectedNpc.value.id] || null : null,
+const selectedTargetDetail = computed(() =>
+  selectedTarget.value ? observedDetails.value[selectedTarget.value.id] || null : null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
 const headline = computed(() => sceneHeadline(storyView.value))
@@ -125,28 +128,6 @@ function actorName(npcId) {
       ? player.value.nearby_npcs.find((npc) => npc.id === npcId)
       : null)
   return found?.name || ''
-}
-
-function resolveTalkTarget(content) {
-  const text = String(content || '')
-  if (!text) return null
-  for (const npc of npcs.value) {
-    if (npc?.name && text.includes(npc.name)) return npc
-  }
-  const aliasMap = {
-    晚娘: 'npc_suwan',
-    苏晚: 'npc_suwan',
-    赵屠: 'npc_zhaotu',
-    石伯: 'npc_shibo',
-    赵大: 'npc_zhaoda',
-    赵二: 'npc_zhaoer',
-  }
-  for (const [alias, npcId] of Object.entries(aliasMap)) {
-    if (!text.includes(alias)) continue
-    const found = npcs.value.find((npc) => npc.id === npcId)
-    if (found) return found
-  }
-  return null
 }
 
 function nowLabel() {
@@ -200,7 +181,7 @@ function clearNotice() {
   noticeTone.value = 'info'
 }
 
-function makeLocalEntry(kind, text, speaker = '', variant = '') {
+function makeLocalEntry(kind, text, speaker = '', variant = '', extra = {}) {
   localEntrySeq += 1
   return {
     id: `local-${localEntrySeq}`,
@@ -208,7 +189,15 @@ function makeLocalEntry(kind, text, speaker = '', variant = '') {
     text,
     ...(speaker ? { speaker } : {}),
     ...(variant ? { variant } : {}),
+    ...extra,
   }
+}
+
+function appendEnvironmentEntry(list, sceneText) {
+  const text = typeof sceneText === 'string' ? sceneText.trim() : ''
+  if (!text) return
+  const scope = sceneEnvironmentScope(storyView.value)
+  list.push(makeLocalEntry('environment', text, '', 'pressure', { scope }))
 }
 
 function resetStoryState() {
@@ -217,7 +206,7 @@ function resetStoryState() {
   storyView.value = null
   seenEventIds.clear()
   lastEventId.value = 0
-  selectedNpcId.value = ''
+  selectedTargetId.value = ''
   draft.value = ''
   observedDetails.value = {}
   localDiscovery.value = {}
@@ -274,9 +263,9 @@ async function refreshStory(pid) {
 }
 
 async function ensureSelectedNpcDetail() {
-  const npc = selectedNpc.value
+  const npc = selectedTarget.value
   const pid = playerId.value
-  if (!npc || !pid || selectedNpcStage.value !== 'observed' || observedDetails.value[npc.id]) {
+  if (!npc || !pid || selectedTargetStage.value !== 'observed' || observedDetails.value[npc.id]) {
     detailFetchToken += 1
     npcDetailLoading.value = false
     return
@@ -285,7 +274,7 @@ async function ensureSelectedNpcDetail() {
   npcDetailLoading.value = true
   try {
     const result = await inspectNpc(pid, npc.id)
-    if (token !== detailFetchToken || pid !== playerId.value || npc.id !== selectedNpcId.value) return
+    if (token !== detailFetchToken || pid !== playerId.value || npc.id !== selectedTargetId.value) return
     if (result) {
       observedDetails.value = { ...observedDetails.value, [npc.id]: result }
     }
@@ -298,17 +287,10 @@ async function ensureSelectedNpcDetail() {
 
 function ensureSelection() {
   const list = npcs.value
-  const current = list.find((npc) => npc.id === selectedNpcId.value)
+  const current = list.find((npc) => npc.id === selectedTargetId.value)
   if (current && (!current.status || current.status === 'alive')) return
-
-  const fallback = list.find((npc) => !npc.status || npc.status === 'alive') || null
-  if (fallback) {
-    if (selectedNpcId.value !== fallback.id) draft.value = ''
-    selectedNpcId.value = fallback.id
-    return
-  }
-  if (selectedNpcId.value) draft.value = ''
-  selectedNpcId.value = ''
+  if (selectedTargetId.value) draft.value = ''
+  selectedTargetId.value = ''
 }
 
 async function fetchEventsSince(since, pid) {
@@ -668,18 +650,17 @@ watch(
 )
 
 watch(
-  [selectedNpcId, () => selectedNpcStage.value, playerId, () => props.active],
+  [selectedTargetId, () => selectedTargetStage.value, playerId, () => props.active],
   () => {
     if (!props.active) return
     ensureSelectedNpcDetail()
   },
 )
 
-function selectNpc(npcId) {
-  if (pending.value) return
+function selectTarget(npcId) {
   const npc = npcs.value.find((item) => item.id === npcId)
   if (!npc || (npc.status && npc.status !== 'alive')) return
-  selectedNpcId.value = npc.id
+  selectedTargetId.value = npc.id
   draft.value = ''
   talkAttempt = null
   clearNotice()
@@ -694,26 +675,39 @@ async function performInspect(npc) {
   if (pending.value || !npc) return
   const pid = playerId.value
   if (!pid) return
+  const previous = observedDetails.value[npc.id]
+  const previousObservation =
+    typeof previous?.observation === 'string'
+      ? previous.observation
+      : Array.isArray(previous?.lines)
+        ? previous.lines.join('')
+        : ''
+  selectedTargetId.value = npc.id
+  draft.value = ''
+  talkAttempt = null
   actionBusy.value = 'inspect'
   clearNotice()
   stopPolling()
   try {
     const result = await inspectNpc(pid, npc.id)
     if (pid !== playerId.value) return
-    selectedNpcId.value = npc.id
     if (result) {
       observedDetails.value = { ...observedDetails.value, [npc.id]: result }
     }
     localDiscovery.value = { ...localDiscovery.value, [npc.id]: 'observed' }
-    const lines = Array.isArray(result?.lines)
+    const fallbackLines = Array.isArray(result?.lines)
       ? result.lines.map((line) => String(line ?? '').trim()).filter(Boolean)
       : []
-    const entries = lines.map((line) => makeLocalEntry('inspect', line))
-    if (entries.length) {
-      story.value = [...story.value, ...entries].slice(-MAX_STORY)
-    }
-    draft.value = ''
-    talkAttempt = null
+    const nextObservation =
+      typeof result?.observation === 'string' && result.observation.trim()
+        ? result.observation.trim()
+        : fallbackLines.join('')
+    const text = inspectObservationText({
+      name: npc.name,
+      previousObservation,
+      nextObservation,
+    })
+    story.value = [...story.value, makeLocalEntry('inspect', text)].slice(-MAX_STORY)
     await refreshStory(pid)
     await nextTick()
     timelineRef.value?.scrollToLatest?.()
@@ -729,7 +723,7 @@ async function performInspect(npc) {
 
 function inspectSelected() {
   if (pending.value) return
-  const npc = selectedNpc.value
+  const npc = selectedTarget.value
   if (!npc) {
     setNotice('请先点选一位村民再观察。', 'error')
     return
@@ -746,37 +740,30 @@ async function sendTalk(text) {
     return
   }
 
-  // 「观察/查看/打量/端详/看看 + 人物」不走对话：交给只读规则接口返回结构化观察
-  const observeMatch = /^(?:观察|查看|打量|端详|看看)\s*(.+)$/.exec(content)
-  if (observeMatch) {
-    const target = observeMatch[1].trim()
-    const targetNpc =
-      npcs.value.find((item) => target.includes(item.name) || item.name.includes(target)) ||
-      null
-    if (targetNpc) {
-      draft.value = ''
-      await performInspect(targetNpc)
-      return
-    }
-    if (/^(?:观察|查看|打量|端详)/.test(content)) {
-      const names = npcs.value.map((item) => item.name).filter(Boolean)
-      setNotice(
-        names.length ? `此处没有这位人物，当前在场：${names.join('、')}。` : '此处没有可观察的人物。',
-        'error',
-      )
-      return
-    }
-    // “看看屋里有什么”等交给后端泛搜/剧情规则，不当作观察人物拦截
+  const plan = resolveSceneInput({
+    text: content,
+    targets: npcs.value,
+    selectedTargetId: selectedTargetId.value,
+  })
+  if (plan.mode === 'clarify') {
+    setNotice(plan.message || '请先点选左侧人物，或在句子里点名。', 'error')
+    return
+  }
+  if (plan.mode === 'global') {
+    draft.value = ''
+    return runStoryAction({ key: plan.action, params: plan.params, label: plan.label })
   }
 
-  const inferred = resolveTalkTarget(content)
-  if (inferred && inferred.id !== selectedNpcId.value) {
-    selectedNpcId.value = inferred.id
-  }
-  const npc = inferred || selectedNpc.value
+  const npc = plan.target
   if (!npc || (npc.status && npc.status !== 'alive')) {
     setNotice('请先点选一位在场的人物。', 'error')
     return
+  }
+  if (npc.id !== selectedTargetId.value) {
+    selectedTargetId.value = npc.id
+  }
+  if (plan.mode === 'inspect') {
+    return performInspect(npc)
   }
 
   const pid = playerId.value
@@ -810,9 +797,7 @@ async function sendTalk(text) {
         makeLocalEntry('npc', reply, npc.name, npc.name === '赵屠' ? 'zhao' : ''),
       )
     }
-    if (sceneText) {
-      localEntries.push(makeLocalEntry('world', sceneText, '', 'urgent'))
-    }
+    appendEnvironmentEntry(localEntries, sceneText)
     if (!actionText && !sceneText) {
       const delta = Number(result?.relation_delta) || 0
       if (delta > 0) {
@@ -855,6 +840,7 @@ async function runStoryAction(payload) {
     if (pid !== playerId.value) return
     const ruleText = typeof result?.rule_text === 'string' ? result.rule_text.trim() : ''
     const reply = typeof result?.reply === 'string' ? result.reply.trim() : ''
+    const sceneText = typeof result?.scene_text === 'string' ? result.scene_text.trim() : ''
     const localEntries = []
     if (typeof payload?.label === 'string' && payload.label.trim()) {
       localEntries.push(makeLocalEntry('action', payload.label.trim()))
@@ -868,6 +854,7 @@ async function runStoryAction(payload) {
         makeLocalEntry('npc', reply, speaker, speaker === '赵屠' ? 'zhao' : ''),
       )
     }
+    appendEnvironmentEntry(localEntries, sceneText)
     if (localEntries.length) {
       story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
     }
@@ -1046,13 +1033,12 @@ onBeforeUnmount(() => {
         </button>
         <SceneNpcRail
           :npcs="npcs"
-          :selected-npc-id="selectedNpcId"
-          :selected-npc="selectedNpc"
-          :npc-stage="selectedNpcStage"
-          :npc-detail="selectedNpcDetail"
+          :selected-target-id="selectedTargetId"
+          :selected-target="selectedTarget"
+          :npc-stage="selectedTargetStage"
+          :npc-detail="selectedTargetDetail"
           :detail-loading="npcDetailLoading"
-          :busy="pending"
-          @select-npc="selectNpc"
+          @select-target="selectTarget"
         />
       </aside>
 
@@ -1131,8 +1117,8 @@ onBeforeUnmount(() => {
 
         <SceneComposer
           :npcs="npcs"
-          :selected-npc-id="selectedNpcId"
-          :selected-npc="selectedNpc"
+          :selected-target-id="selectedTargetId"
+          :selected-target="selectedTarget"
           :model-value="draft"
           :busy="actionBusy"
           :notice="notice"

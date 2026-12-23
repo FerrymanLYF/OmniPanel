@@ -12,58 +12,41 @@ const name = computed(() => props.detail?.name || props.npc?.name || '')
 const action = computed(() => props.detail?.current_goal || props.npc?.current_goal || '')
 const avatarChar = computed(() => name.value.slice(0, 1) || '?')
 
+const identityLine = computed(() => {
+  const detail = props.detail
+  if (!detail) return props.npc?.role || ''
+  return [detail.role, detail.realm].filter(Boolean).join(' · ')
+})
+
+const moodLabel = computed(() => {
+  const detail = props.detail
+  if (!detail) return ''
+  if (detail.mood_label) return detail.mood_label
+  if (detail.status && detail.status !== 'alive') return '已经故去'
+  return ''
+})
+
 const appearanceRows = computed(() => {
   const appearance = props.detail?.appearance || {}
   const rows = []
-  if (appearance.gender) rows.push({ label: '性别', value: appearance.gender })
   if (appearance.attire) rows.push({ label: '着装', value: appearance.attire })
   if (appearance.features) rows.push({ label: '神态', value: appearance.features })
   return rows
 })
 
-const identityRows = computed(() => {
-  const detail = props.detail
-  if (!detail) return []
-  return [
-    detail.role ? { label: '身份', value: detail.role } : null,
-    detail.realm ? { label: '境界', value: detail.realm } : null,
-    detail.status_label ? { label: '状态', value: detail.status_label } : null,
-  ].filter(Boolean)
-})
-
-const originText = computed(() => {
-  const profile = props.detail?.profile || {}
-  const parts = [profile.age, profile.origin, profile.background].filter(Boolean)
-  return parts.length ? `听说：${parts.join('，')}。` : ''
-})
-
-const worry = computed(() => props.detail?.worry || null)
-const secondaryWorry = computed(() => props.detail?.secondary_worry || null)
-const clues = computed(() => {
+const visibleTraits = computed(() => {
   const hints = props.detail?.story_hints
   return Array.isArray(hints) ? hints.map((line) => String(line || '').trim()).filter(Boolean) : []
 })
 
-const attitudeText = computed(() => {
-  const detail = props.detail
-  if (!detail) return ''
-  const attitude = detail.attitude || ''
-  const value = Number(detail.relation_value)
-  return Number.isFinite(value) ? `${attitude}（${value}）` : attitude
-})
-
-const possessionNote = computed(() => {
-  const detail = props.detail
-  if (!detail || !detail.status || detail.status === 'alive') return ''
-  return detail.possession_note || ''
-})
+const attitudeText = computed(() => props.detail?.attitude || '')
 </script>
 
 <template>
-  <section class="scene-npc-card" aria-label="交互人物">
-    <h3 class="scene-box-label">当前人物</h3>
+  <section class="scene-npc-card" aria-label="当前交互对象">
+    <h3 class="scene-box-label">当前交互对象</h3>
 
-    <p v-if="!npc" class="scene-npc-muted">未选择交谈对象。</p>
+    <p v-if="!npc" class="scene-npc-muted">未选择交谈对象。<br>点击左侧人物切换，或直接输入全局动作。</p>
 
     <template v-else-if="stage === 'observed'">
       <div v-if="detail" class="scene-npc-observed">
@@ -71,65 +54,41 @@ const possessionNote = computed(() => {
           <div class="scene-npc-avatar" aria-hidden="true">{{ avatarChar }}</div>
           <div class="scene-npc-identity">
             <h4 class="scene-npc-name">{{ name }}</h4>
-            <p class="scene-npc-status">{{ detail.status_label }}</p>
+            <p v-if="identityLine" class="scene-npc-status">{{ identityLine }}</p>
           </div>
         </div>
 
-        <p class="scene-npc-action">正在{{ action || '近旁站着' }}。</p>
+        <p v-if="action" class="scene-npc-action">正在{{ action }}。</p>
 
-        <dl v-if="appearanceRows.length" class="scene-npc-group">
+        <div v-if="moodLabel" class="scene-npc-group">
+          <span class="scene-npc-group-label">状态</span>
+          <div class="scene-npc-row">
+            <span class="scene-npc-row-label">神态</span>
+            <span class="scene-npc-row-value">{{ moodLabel }}</span>
+          </div>
+        </div>
+
+        <div v-if="appearanceRows.length" class="scene-npc-group">
           <span class="scene-npc-group-label">形貌</span>
           <div v-for="row in appearanceRows" :key="row.label" class="scene-npc-row">
-            <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
+            <span class="scene-npc-row-label">{{ row.label }}</span>
+            <span class="scene-npc-row-value">{{ row.value }}</span>
           </div>
-        </dl>
-
-        <dl v-if="identityRows.length" class="scene-npc-group">
-          <span class="scene-npc-group-label">身份</span>
-          <div v-for="row in identityRows" :key="row.label" class="scene-npc-row">
-            <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
-          </div>
-        </dl>
-
-        <div class="scene-npc-group">
-          <span class="scene-npc-group-label">心事</span>
-          <p v-if="worry" class="scene-npc-worry">
-            <b>{{ worry.title }}</b>
-            <span>{{ worry.hint }}</span>
-          </p>
-          <p v-else class="scene-npc-text">眼下没什么特别的心事。</p>
         </div>
 
-        <div v-if="secondaryWorry" class="scene-npc-group">
-          <span class="scene-npc-group-label">另一桩挂念</span>
-          <p class="scene-npc-worry is-secondary">
-            <b>{{ secondaryWorry.title }}</b>
-            <span>{{ secondaryWorry.hint }}</span>
-          </p>
-        </div>
-
-        <div v-if="clues.length" class="scene-npc-group">
-          <span class="scene-npc-group-label">观察到的线索</span>
+        <div v-if="visibleTraits.length" class="scene-npc-group">
+          <span class="scene-npc-group-label">可见</span>
           <ul class="scene-npc-clues">
-            <li v-for="(line, index) in clues" :key="index" class="scene-npc-clue">
+            <li v-for="(line, index) in visibleTraits" :key="index" class="scene-npc-clue">
               {{ line }}
             </li>
           </ul>
         </div>
 
-        <div v-if="originText" class="scene-npc-group">
-          <span class="scene-npc-group-label">来历</span>
-          <p class="scene-npc-text">{{ originText }}</p>
-        </div>
-
-        <div class="scene-npc-group">
-          <span class="scene-npc-group-label">对你的态度</span>
+        <div v-if="attitudeText" class="scene-npc-group">
+          <span class="scene-npc-group-label">态度</span>
           <p class="scene-npc-text">{{ attitudeText }}</p>
         </div>
-
-        <p v-if="possessionNote" class="scene-npc-note">{{ possessionNote }}</p>
       </div>
 
       <div v-else class="scene-npc-loading">

@@ -82,6 +82,7 @@ defineExpose({ reset, scrollToLatest })
         :class="[`is-${entry.kind}`, entry.variant ? `is-${entry.variant}` : '']"
       >
         <span v-if="entry.kind === 'npc' && entry.speaker" class="scene-speaker">{{ entry.speaker }}</span>
+        <span v-else-if="entry.kind === 'environment'" class="scene-env-scope">【{{ entry.scope || '近处' }}】</span>
         <span class="scene-entry-text">{{ entry.text }}</span>
       </div>
     </div>
