@@ -18,7 +18,15 @@ STATE_CHANGE_PATTERNS = (
     r"移动到",
     r"你的修为",
     r"境界(提升|突破)",
-    r"生命值?[+-]\d+",
+    r"生命值?[+-＋]\d*",
+    r"(?:气血|灵石|修为)\s*[+\-＋-]\s*\d+",
+    # V3 越权状态表述：属性/好感/同步数值变化与夺舍结果只能由代码宣布
+    r"属性\s*[+\-＋]",
+    r"好感度?\s*[+\-＋]\s*\d+",
+    r"同步(?:值|度)?\s*[+\-＋]\s*\d+",
+    r"阶段(提升|升级|推进)",
+    r"夺舍成功",
+    r"转化(?:成功|失败)",
     r"\{.*\}",
 )
 MAX_REPLY_LENGTH = 120
@@ -82,6 +90,28 @@ def _story_block(story_context: dict | None) -> str:
         lines.append(f"- 你此刻的态度/压力：{story_context.get('pressure')}")
     if story_context.get("location"):
         lines.append(f"- 所在地点：{story_context.get('location')}")
+    if story_context.get("suwan_trust") is not None:
+        trust = int(story_context.get("suwan_trust", 0))
+        fear = int(story_context.get("suwan_fear", 0))
+        suspicion = int(story_context.get("suwan_suspicion", 0))
+        trust_band = "信任较深" if trust >= 65 else "将信将疑" if trust >= 40 else "心存戒备"
+        fear_band = "惊惧" if fear >= 70 else "不安"
+        suspicion_band = "起疑" if suspicion >= 40 else "未起疑"
+        lines.append(
+            f"- 苏晚当前态度：对陈平{trust_band}，{fear_band}，{suspicion_band}"
+        )
+    if story_context.get("shibo_stance"):
+        stance_labels = {
+            "neutral": "中立观望",
+            "sympathy": "同情陈家",
+            "fear": "畏惧赵屠",
+            "persuaded": "已被说服",
+            "hostile": "敌视",
+        }
+        stance = str(story_context.get("shibo_stance"))
+        lines.append(
+            f"- 石伯当前立场：{stance_labels.get(stance, stance)}（按自己的规矩与难处行事）"
+        )
     if story_context.get("soul_sync") is not None:
         sync = int(story_context.get("soul_sync", 0))
         band = "残魂与你并肩" if sync >= 70 else "残魂低语" if sync >= 45 else "残魂躁动"

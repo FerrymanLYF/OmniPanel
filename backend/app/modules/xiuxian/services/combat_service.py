@@ -57,8 +57,23 @@ class CombatService:
         return {"player_id": player_id, "combat": self._view(combat, player, npc)}
 
     # ------------------------------------------------------------------ 开始
-    def start(self, player_id: str, npc_id: str, seed: int | None = None) -> dict | None:
-        """开始一场战斗；玩家不存在返回 None，规则违规抛 CombatError。"""
+    def start(
+        self,
+        player_id: str,
+        npc_id: str,
+        seed: int | None = None,
+        modifiers: dict | None = None,
+        witness: dict | None = None,
+        story_context: dict | None = None,
+    ) -> dict | None:
+        """开始一场战斗；玩家不存在返回 None，规则违规抛 CombatError。
+
+        V3 扩展：`modifiers` 保存残魂/旧伤/武器等战斗修正，`witness` 保存地点见证信息，
+        `story_context` 仅随事件与战报留档，不参与任何数值判定。
+        """
+        modifiers = dict(modifiers or {})
+        witness = dict(witness or {})
+        story_context = dict(story_context or {})
         with self.repository.transaction():
             player = self.repository.get_player(player_id)
             if player is None:
@@ -85,6 +100,9 @@ class CombatService:
                     round=1,
                     log=[],
                     seed=seed,
+                    modifiers=modifiers,
+                    witness=witness,
+                    context=story_context,
                     created_at=_now(),
                 )
             )
@@ -97,6 +115,9 @@ class CombatService:
                     "player_hp": combat.player_hp,
                     "npc_hp": combat.npc_hp,
                     "seed": seed,
+                    "modifiers": modifiers,
+                    "witness": witness,
+                    "story_context": story_context,
                 },
                 player_id=player_id,
             )
@@ -124,10 +145,23 @@ class CombatService:
             defending = action == "defend"
             player_attack = player.stats.get("str", 0) // STAT_DIVISOR
             player_defense = player.stats.get("agi", 0) // STAT_DIVISOR
+            modifiers = combat.modifiers or {}
+            witness = combat.witness or {}
+            rib_wound = bool(modifiers.get("rib_wound"))
+            kitchen_knife = bool(modifiers.get("kitchen_knife"))
+            soul_bonus = max(0, int(modifiers.get("soul_bonus") or 0))
+            witness_bonus = 1 if float(witness.get("multiplier") or 0) >= 1.0 else 0
+            attack_bonus = (
+                soul_bonus
+                + (3 if rib_wound else 0)
+                + (2 if kitchen_knife else 0)
+                + witness_bonus
+            )
+            npc_attack_cut = 2 if rib_wound else 0
 
             if action == "attack":
                 variance = self._roll(combat.seed, round_no, "player_dmg", 0, DAMAGE_VARIANCE)
-                damage = max(1, player_attack + variance - npc.defense // 2)
+                damage = max(1, player_attack + variance - npc.defense // 2 + attack_bonus)
                 combat.npc_hp = max(0, combat.npc_hp - damage)
                 log.append(
                     {
@@ -135,6 +169,7 @@ class CombatService:
                         "actor": "player",
                         "action": "attack",
                         "damage": damage,
+                        "bonus": attack_bonus,
                         "player_hp": combat.player_hp,
                         "npc_hp": combat.npc_hp,
                     }
@@ -168,6 +203,9 @@ class CombatService:
                             "combat_id": saved.id,
                             "npc_id": npc.id,
                             "result": "fled",
+                            "modifiers": modifiers,
+                            "witness": witness,
+                            "story_context": combat.context or {},
                         },
                         player_id=player_id,
                     )
@@ -179,7 +217,7 @@ class CombatService:
 
             if combat.npc_hp > 0 and combat.status == "active":
                 variance = self._roll(combat.seed, round_no, "npc_dmg", 0, DAMAGE_VARIANCE)
-                raw = max(1, npc.attack + variance - player_defense)
+                raw = max(1, npc.attack + variance - player_defense - npc_attack_cut)
                 damage = max(1, raw // DEFEND_DAMAGE_RATIO) if defending else raw
                 combat.player_hp = max(0, combat.player_hp - damage)
                 log.append(
@@ -236,6 +274,9 @@ class CombatService:
                         "npc_id": npc.id,
                         "result": "player_win",
                         "rounds": saved.round - 1,
+                        "modifiers": modifiers,
+                        "witness": witness,
+                        "story_context": combat.context or {},
                     },
                     player_id=player_id,
                 )
@@ -253,6 +294,9 @@ class CombatService:
                         "npc_id": npc.id,
                         "result": "npc_win",
                         "rounds": saved.round - 1,
+                        "modifiers": modifiers,
+                        "witness": witness,
+                        "story_context": combat.context or {},
                     },
                     player_id=player_id,
                 )
@@ -288,6 +332,8 @@ class CombatService:
             "npc_hp": combat.npc_hp,
             "npc_max_hp": npc.max_hp if npc is not None else 0,
             "seed": combat.seed,
+            "modifiers": combat.modifiers or {},
+            "witness": combat.witness or {},
             "log": combat.log,
             "narrative": self._narrate(combat.log, npc_name),
             "finished": combat.status != "active",

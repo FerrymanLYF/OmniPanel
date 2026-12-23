@@ -378,6 +378,36 @@ class StoryService:
         weight = float(locations.get(location, {}).get("witness_weight", 1.0))
         return config["witness"]["public_multiplier"] if weight >= 1.0 else config["witness"]["private_multiplier"]
 
+    def _combat_witness(self, story: dict, config: dict) -> dict:
+        location = story.get("location", "home")
+        locations = {loc["id"]: loc for loc in config["locations"]}
+        loc = locations.get(location, {})
+        weight = float(loc.get("witness_weight", 1.0))
+        return {
+            "location": location,
+            "name": loc.get("name", location),
+            "weight": weight,
+            "multiplier": self._witness_multiplier(story, config),
+            "public": weight >= 1.0,
+        }
+
+    def _combat_modifiers(self, player_id: str, story: dict) -> dict:
+        """V3 战斗修正：残魂同步、赵屠左肋旧伤、厨刀与残魂协作底牌。"""
+        facts = set(story.get("known_facts") or [])
+        sync = int(story.get("soul_sync", 35))
+        coop = bool(self._flag(story, "soul_coop_active"))
+        effective_sync = max(sync, 70) if coop else sync
+        soul_bonus = 4 if effective_sync >= 70 else 2 if effective_sync >= 45 else 0
+        if coop:
+            soul_bonus += 2
+        return {
+            "soul_sync": sync,
+            "soul_bonus": soul_bonus,
+            "soul_coop": coop,
+            "rib_wound": "zhaotu_rib_wound" in facts,
+            "kitchen_knife": self._has_item(player_id, "item_kitchen_knife"),
+        }
+
     def _face_slap(
         self, player_id: str, story: dict, tier: int, reason: str, text: str
     ) -> str:
@@ -1170,7 +1200,14 @@ class StoryService:
 
             self.combat_service = CombatService(self.repository, self.events)
         try:
-            combat = self.combat_service.start(player_id, "npc_zhaotu", seed=seed)
+            combat = self.combat_service.start(
+                player_id,
+                "npc_zhaotu",
+                seed=seed,
+                modifiers=self._combat_modifiers(player_id, story),
+                witness=self._combat_witness(story, config),
+                story_context=self.prompt_context(player_id, "npc_zhaotu"),
+            )
         except Exception as error:  # noqa: BLE001
             raise ValueError(str(error)) from error
         if combat is None:
@@ -1449,19 +1486,43 @@ class StoryService:
         if entry is None:
             raise KeyError("玩家不存在")
         self._set_flag(story, "possessed_host", "npc_zhaotu")
+        detected = bool(entry.get("detected"))
         s = self._npc_data("npc_suwan")
-        s["suspicion"] = _clamp(int(s.get("suspicion", 20)) + 20)
+        s["suspicion"] = _clamp(int(s.get("suspicion", 20)) + (20 if detected else 10))
+        if detected:
+            s["trust"] = _clamp(int(s.get("trust", 60)) - 10)
         self._save_npc_data("npc_suwan", s)
-        thugs_alerted = True
+        thugs_alerted = detected
         self._set_flag(story, "thugs_alerted", thugs_alerted)
+        self._emit(
+            "thug_event",
+            {
+                "event": "possessed_detected" if detected else "possessed_unnoticed",
+                "detected": detected,
+                "text": (
+                    "赵大赵二盯着「赵屠」的眼神变了：老大今天说话怎么像换了个人？"
+                    if detected
+                    else "赵大赵二没瞧出异样，只当赵屠今天转了性子。"
+                ),
+            },
+            player_id=None,
+        )
         self._set_ending(player_id, story, "possess_zhaotu", config["endings"]["possess_zhaotu"]["summary"])
         return {
-            "rule_text": "你压下翻涌的魂魄，钻进了赵屠的躯体。再睁眼时，赵大赵二正惊疑地盯着你。（继承赵屠修为，但旧识起疑）",
-            "brief": "玩家夺舍赵屠成功，获得其修为与势力，但被周围人察觉异常。",
+            "rule_text": (
+                "你压下翻涌的魂魄，钻进了赵屠的躯体。再睁眼时，赵大赵二正惊疑地盯着你，苏晚也悄悄退开了半步。（继承赵屠修为，但旧识起疑）"
+                if detected
+                else "你压下翻涌的魂魄，钻进了赵屠的躯体。赵大赵二没瞧出异样，可苏晚看你的眼神多了几分陌生。（继承赵屠修为，暂未被喽啰察觉）"
+            ),
+            "brief": (
+                "玩家夺舍赵屠成功，获得其修为与势力，但被周围人察觉异常。"
+                if detected
+                else "玩家夺舍赵屠成功，获得其修为与势力，暂时瞒过了喽啰。"
+            ),
             "speaker_npc_id": "npc_suwan",
             "state_changed": True,
             "llm_narrate": True,
-            "debug": {"possession": entry},
+            "debug": {"possession": entry, "detected": detected},
         }
 
     # ------------------------------------------------------------------ 叙事

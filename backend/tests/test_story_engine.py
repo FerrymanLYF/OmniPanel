@@ -482,6 +482,37 @@ def test_coop_ambush_tier3_and_ending(tmp_path: Path) -> None:
     assert env.story.view("player_default").ending.key == "zhaotu_defeated"
 
 
+def test_fight_zhaotu_persists_modifiers_witness_and_context(tmp_path: Path) -> None:
+    env = make_env(tmp_path)
+    env.story.apply_action("player_default", "search_house", {"target": "room"})
+    env.inspect.inspect("player_default", "npc_zhaotu")
+    env.story.apply_action("player_default", "protect_suwan")
+    env.story.apply_action("player_default", "protect_suwan")
+
+    result = env.story.apply_action("player_default", "fight_zhaotu", seed=42)
+    assert result.ok is True
+    current = env.combat.current("player_default")
+    assert current is not None and current["combat"] is not None
+    combat = current["combat"]
+    assert combat["modifiers"]["kitchen_knife"] is True
+    assert combat["modifiers"]["rib_wound"] is True
+    assert combat["modifiers"]["soul_bonus"] >= 2
+    assert combat["witness"]["location"] == "home"
+    assert combat["witness"]["multiplier"] == 0.3
+    start_event = [
+        event for event in env.repository.list_events() if event.type == "combat_start"
+    ][-1]
+    assert start_event.payload["modifiers"]["kitchen_knife"] is True
+    assert start_event.payload["witness"]["multiplier"] == 0.3
+    assert start_event.payload["story_context"]["stage"] == "debt_collection"
+
+    acted = env.story.apply_action("player_default", "combat_attack")
+    assert acted.ok is True
+    assert acted.debug["combat"]["log"][0]["bonus"] == (
+        combat["modifiers"]["soul_bonus"] + 3 + 2
+    )
+
+
 # 7. 逃跑路线
 def test_flee_alone_and_with_suwan(tmp_path: Path) -> None:
     env = make_env(tmp_path)
@@ -527,6 +558,12 @@ def test_flee_alone_and_with_suwan(tmp_path: Path) -> None:
 def test_possession_window_and_direct_kill_excluded(tmp_path: Path) -> None:
     salt = "player_default:suwan_strike:0"
     success_seed = _seed_for(salt, lambda roll: roll <= 35)
+    detected_seed = next(
+        seed for seed in range(1, 50) if random.Random(seed).randint(1, 100) > 48
+    )
+    unnoticed_seed = next(
+        seed for seed in range(1, 50) if random.Random(seed).randint(1, 100) <= 48
+    )
 
     env = make_env(tmp_path / "possess")
     _prepare_suwan_feign(env)
@@ -537,7 +574,9 @@ def test_possession_window_and_direct_kill_excluded(tmp_path: Path) -> None:
     assert any(action.key == "attempt_possess_zhaotu" for action in actions)
 
     before_suspicion = env.npc_state("npc_suwan")["suspicion"]
-    entered = env.story.apply_action("player_default", "attempt_possess_zhaotu", seed=7)
+    entered = env.story.apply_action(
+        "player_default", "attempt_possess_zhaotu", seed=detected_seed
+    )
     assert entered.ok is True
     assert env.player_story()["ending"] == "possess_zhaotu"
     assert env.player_story()["flags"]["possessed_host"] == "npc_zhaotu"
@@ -546,7 +585,32 @@ def test_possession_window_and_direct_kill_excluded(tmp_path: Path) -> None:
     possession = env.possession.view("player_default")
     assert possession["state"] == "takeover"
     assert possession["possession"]["npc_id"] == "npc_zhaotu"
-    assert any(event.type == "story_ending" for event in env.repository.list_events())
+    events = env.repository.list_events()
+    assert any(event.type == "story_ending" for event in events)
+    assert any(
+        event.type == "thug_event"
+        and event.payload.get("event") == "possessed_detected"
+        for event in events
+    )
+
+    # 未被旧识察觉时：苏晚怀疑增幅更小、喽啰不警觉，但仍有公开动静
+    env_unseen = make_env(tmp_path / "unseen")
+    _prepare_suwan_feign(env_unseen)
+    assert env_unseen.story.apply_action(
+        "player_default", "suwan_strike", seed=success_seed
+    ).ok
+    before_unseen = env_unseen.npc_state("npc_suwan")["suspicion"]
+    unseen = env_unseen.story.apply_action(
+        "player_default", "attempt_possess_zhaotu", seed=unnoticed_seed
+    )
+    assert unseen.ok is True
+    assert env_unseen.npc_state("npc_suwan")["suspicion"] == before_unseen + 10
+    assert env_unseen.player_story()["flags"]["thugs_alerted"] is False
+    assert any(
+        event.type == "thug_event"
+        and event.payload.get("event") == "possessed_unnoticed"
+        for event in env_unseen.repository.list_events()
+    )
 
     env_late = make_env(tmp_path / "late")
     _prepare_suwan_feign(env_late)

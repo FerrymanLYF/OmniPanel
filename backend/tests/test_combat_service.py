@@ -177,6 +177,52 @@ def test_player_death_sets_dead_condition(
     assert still is not None and (still.x, still.y) == (1, 1)
 
 
+def test_v3_modifiers_boost_damage_and_persist_in_events_and_view(
+    repository: SqliteXiuxianRepository, tmp_path: Path
+) -> None:
+    baseline_service = CombatService(repository)
+    baseline_service.start("player_default", "npc_zhaotu", seed=42)
+    baseline = baseline_service.act("player_default", "attack")
+    assert baseline is not None
+    baseline_damage = baseline["log"][0]["damage"]
+
+    mod_repo = SqliteXiuxianRepository(tmp_path / "mod_combat.db")
+    NpcService(mod_repo).ensure_seed()
+    NpcService(mod_repo).sync_stats()
+    modified_service = CombatService(mod_repo)
+    started = modified_service.start(
+        "player_default",
+        "npc_zhaotu",
+        seed=42,
+        modifiers={
+            "soul_sync": 72,
+            "soul_bonus": 4,
+            "soul_coop": False,
+            "rib_wound": True,
+            "kitchen_knife": True,
+        },
+        witness={"location": "village_entrance", "weight": 1.5, "multiplier": 1.5},
+        story_context={"stage": "debt_collection", "location": "村口"},
+    )
+    assert started is not None
+    assert started["modifiers"]["kitchen_knife"] is True
+    assert started["witness"]["multiplier"] == 1.5
+    start_event = [
+        event for event in mod_repo.list_events() if event.type == "combat_start"
+    ][-1]
+    assert start_event.payload["modifiers"]["rib_wound"] is True
+    assert start_event.payload["witness"]["location"] == "village_entrance"
+    assert start_event.payload["story_context"]["location"] == "村口"
+
+    modified = modified_service.act("player_default", "attack")
+    assert modified is not None
+    log_entry = modified["log"][0]
+    assert log_entry["bonus"] == 10  # 残魂 4 + 旧伤 3 + 厨刀 2 + 公开见证 1
+    assert log_entry["damage"] == baseline_damage + 10
+    current = modified_service.current("player_default")
+    assert current is not None and current["combat"]["modifiers"]["rib_wound"] is True
+
+
 def test_combat_api_contract(repository: SqliteXiuxianRepository) -> None:
     def _service() -> CombatService:
         return combat

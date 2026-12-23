@@ -166,5 +166,8 @@ class Combat(BaseModel):
     round: int = 1
     log: list[dict] = Field(default_factory=list)
     seed: int = 0
+    modifiers: dict = Field(default_factory=dict)
+    witness: dict = Field(default_factory=dict)
+    context: dict = Field(default_factory=dict)
     created_at: str = ""
     updated_at: str = ""

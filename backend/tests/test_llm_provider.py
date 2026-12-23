@@ -13,7 +13,7 @@ import pytest
 
 from app.core.config import load_settings
 from app.modules.xiuxian.models.xiuxian import Npc
-from app.modules.xiuxian.services.llm_narrator import FALLBACK_REPLY
+from app.modules.xiuxian.services.llm_narrator import FALLBACK_REPLY, sanitize
 from app.modules.xiuxian.services.llm_provider import (
     LLMConfigError,
     OpenAICompatibleNarrator,
@@ -87,6 +87,45 @@ def test_overlong_reply_is_truncated(monkeypatch) -> None:
     narrator = OpenAICompatibleNarrator(model="gpt-test", api_key="sk-test")
 
     assert len(narrator.reply(NPC, "在吗")) == 120
+
+
+def test_story_context_prompt_injects_attitudes_without_raw_secrets() -> None:
+    from app.modules.xiuxian.services.llm_narrator import build_npc_prompt
+
+    prompt = build_npc_prompt(
+        NPC,
+        "（刚刚发生：你护住了苏晚）",
+        relation_value=60,
+        worry={"title": "活下去", "hint": "苏晚咬着唇。"},
+        story_context={
+            "stage_label": "收了钱仍不收手，要苏晚陪夜抵利息",
+            "pressure": "赵屠把欠条拍在桌上。",
+            "location": "破旧土屋",
+            "suwan_trust": 78,
+            "suwan_fear": 65,
+            "suwan_suspicion": 10,
+            "shibo_stance": "sympathy",
+            "soul_sync": 55,
+            "known_facts": ["地契藏在灶台暗格"],
+            "speaking_npc": "npc_suwan",
+        },
+    )
+    assert "苏晚当前态度：对陈平信任较深，不安，未起疑" in prompt
+    assert "石伯当前立场：同情陈家" in prompt
+    assert "残魂低语" in prompt
+    assert "地契藏在灶台暗格" in prompt
+    assert "78" not in prompt  # 只给定性口径，不把内部数值直接喂给 LLM
+
+
+def test_v3_state_claims_are_filtered() -> None:
+    for text in (
+        "夺舍成功，你现在就是赵屠了。",
+        "护住苏晚，属性+5，残魂同步+10。",
+        "好感度+20，阶段推进至下一层。",
+        "转化成功，气血+30。",
+    ):
+        assert sanitize(text) == FALLBACK_REPLY
+    assert sanitize("赵屠把刀往桌上一拍。") == "赵屠把刀往桌上一拍。"
 
 
 def test_network_failure_falls_back(monkeypatch) -> None:

@@ -213,6 +213,9 @@ CREATE TABLE IF NOT EXISTS combats (
     round INTEGER NOT NULL DEFAULT 1,
     log TEXT NOT NULL DEFAULT '[]',
     seed INTEGER NOT NULL DEFAULT 0,
+    modifiers TEXT NOT NULL DEFAULT '{}',
+    witness TEXT NOT NULL DEFAULT '{}',
+    context TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
 );
@@ -254,6 +257,10 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     # M5-04 事件可见性：公共事件所有玩家可见，私有事件仅归属玩家可见
     ("world_events", "scope", "TEXT NOT NULL DEFAULT 'public'"),
     ("world_events", "owner_player_id", "TEXT"),
+    # V3 战斗修正与见证上下文：保留 seed 可复算，同时把修正源随战报持久化
+    ("combats", "modifiers", "TEXT NOT NULL DEFAULT '{}'"),
+    ("combats", "witness", "TEXT NOT NULL DEFAULT '{}'"),
+    ("combats", "context", "TEXT NOT NULL DEFAULT '{}'"),
 )
 
 DEFAULT_TICK_SEQ = "0"
@@ -1231,15 +1238,18 @@ class SqliteXiuxianRepository:
         """新增或更新战斗实例；log 以 JSON 落库，供回放与审计。"""
         updated_at = _now()
         payload = json.dumps(combat.log, ensure_ascii=False)
+        modifiers = json.dumps(combat.modifiers or {}, ensure_ascii=False)
+        witness = json.dumps(combat.witness or {}, ensure_ascii=False)
+        context = json.dumps(combat.context or {}, ensure_ascii=False)
         with self._cursor() as connection:
             if combat.id is None:
                 cursor = connection.execute(
                     """
                     INSERT INTO combats (
                         player_id, npc_id, status, player_hp, npc_hp, round,
-                        log, seed, created_at, updated_at
+                        log, seed, modifiers, witness, context, created_at, updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         combat.player_id,
@@ -1250,6 +1260,9 @@ class SqliteXiuxianRepository:
                         combat.round,
                         payload,
                         combat.seed,
+                        modifiers,
+                        witness,
+                        context,
                         combat.created_at or updated_at,
                         updated_at,
                     ),
@@ -1260,7 +1273,7 @@ class SqliteXiuxianRepository:
                     """
                     UPDATE combats SET
                         status = ?, player_hp = ?, npc_hp = ?, round = ?,
-                        log = ?, updated_at = ?
+                        log = ?, modifiers = ?, witness = ?, context = ?, updated_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -1269,6 +1282,9 @@ class SqliteXiuxianRepository:
                         combat.npc_hp,
                         combat.round,
                         payload,
+                        modifiers,
+                        witness,
+                        context,
                         updated_at,
                         combat.id,
                     ),
@@ -1628,6 +1644,9 @@ class SqliteXiuxianRepository:
             round=row["round"],
             log=json.loads(row["log"]),
             seed=row["seed"],
+            modifiers=json.loads(row["modifiers"] or "{}"),
+            witness=json.loads(row["witness"] or "{}"),
+            context=json.loads(row["context"] or "{}"),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
