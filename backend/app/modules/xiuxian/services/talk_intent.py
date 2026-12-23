@@ -158,6 +158,12 @@ def match_story_action(npc_id: str, message: str) -> tuple[str, dict] | None:
         return ("sell_house", {})
     if any(word in text for word in ("交出苏晚", "把苏晚交", "把苏晚给", "让苏晚跟他", "把苏晚送")):
         return ("hand_over_suwan", {})
+    if any(word in text for word in ("不认识她", "不管她", "不要她", "随你便", "你带走呗", "你带走吧")):
+        return ("hand_over_suwan", {})
+    if any(word in text for word in ("带走", "领走", "交给你", "随你处置", "送给你", "让给你")) and any(
+        word in text for word in ("她", "苏晚", "晚娘", "媳妇", "女人")
+    ):
+        return ("hand_over_suwan", {})
     if any(word in text for word in ("跪", "求饶", "磕头")):
         return ("kneel", {})
     if any(word in text for word in ("假意", "假装答应", "假装顺从", "先答应他", "装孙子")):

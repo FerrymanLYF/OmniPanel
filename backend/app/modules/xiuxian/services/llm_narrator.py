@@ -65,60 +65,102 @@ def _profile_lines(npc: Npc) -> str:
     profile = getattr(npc, "profile", None) or {}
     if not isinstance(profile, dict) or not profile:
         return "（没有额外设定）"
-    return "\n".join(f"- {key}：{value}" for key, value in profile.items())
+    return "\n".join(
+        f"- {key}：{value}" for key, value in profile.items() if key != "relation_to_player"
+    )
 
 
 def _worry_block(worry) -> str:
     if not isinstance(worry, dict) or not worry.get("title"):
         return ""
-    hint = str(worry.get("hint") or "").strip()
-    detail = f"——{hint}" if hint else ""
     return (
         "你眼下的挂念（可自然流露，不必逐字复述，也不要主动报成任务）：\n"
-        f"{worry.get('title')}{detail}\n\n"
+        f"{worry.get('title')}\n\n"
     )
 
 
 def _story_block(story_context: dict | None) -> str:
-    """V3 剧情上下文：只注入可感知的局势与定性态度，不泄露底牌、线索清单与秘密计划。"""
+    """结构化上下文渲染：当前场景为唯一事实，只注入说话人自己的状态与公开历史。"""
     if not isinstance(story_context, dict) or not story_context:
         return ""
-    lines: list[str] = []
-    if story_context.get("stage_label"):
-        lines.append(f"- 当前局势：{story_context.get('stage_label')}")
-    if story_context.get("pressure"):
-        lines.append(f"- 你此刻的态度/压力：{story_context.get('pressure')}")
-    if story_context.get("location"):
-        lines.append(f"- 所在地点：{story_context.get('location')}")
-    if story_context.get("suwan_trust") is not None:
-        trust = int(story_context.get("suwan_trust", 0))
-        fear = int(story_context.get("suwan_fear", 0))
-        suspicion = int(story_context.get("suwan_suspicion", 0))
-        trust_band = "信任较深" if trust >= 65 else "将信将疑" if trust >= 40 else "心存戒备"
-        fear_band = "惊惧" if fear >= 70 else "不安"
-        suspicion_band = "起疑" if suspicion >= 40 else "未起疑"
-        lines.append(
-            f"- 苏晚当前态度：对陈平{trust_band}，{fear_band}，{suspicion_band}"
-        )
-    if story_context.get("shibo_stance"):
-        stance_labels = {
-            "neutral": "中立观望",
-            "sympathy": "同情陈家",
-            "fear": "畏惧赵屠",
-            "persuaded": "已被说服",
-            "hostile": "敌视",
-        }
-        stance = str(story_context.get("shibo_stance"))
-        lines.append(
-            f"- 石伯当前立场：{stance_labels.get(stance, stance)}（按自己的规矩与难处行事）"
-        )
-    if story_context.get("soul_sync") is not None:
-        sync = int(story_context.get("soul_sync", 0))
-        band = "残魂与你并肩" if sync >= 70 else "残魂低语" if sync >= 45 else "残魂躁动"
-        lines.append(f"- 陈平体内的残魂：{band}")
-    if not lines:
+    sections: list[str] = []
+    speaker = story_context.get("speaker") if isinstance(story_context.get("speaker"), dict) else None
+    player = story_context.get("player") if isinstance(story_context.get("player"), dict) else None
+    scene = story_context.get("scene") if isinstance(story_context.get("scene"), dict) else None
+    state = (
+        story_context.get("speaker_state")
+        if isinstance(story_context.get("speaker_state"), dict)
+        else None
+    )
+    history = story_context.get("history") if isinstance(story_context.get("history"), dict) else None
+
+    if speaker or player:
+        lines: list[str] = []
+        player_name = str((player or {}).get("name") or "陈平")
+        if speaker and speaker.get("relation_to_player"):
+            lines.append(f"- 你与{player_name}的关系：{speaker['relation_to_player']}")
+        if player and player.get("identity"):
+            lines.append(
+                f"- 玩家角色是{player_name}（{player['identity']}）；你只看到原主{player_name}，不知道魂穿。"
+            )
+        if speaker:
+            lines.append(f"- 你此刻的位置：{speaker.get('where') or '不在玩家眼前'}")
+            if speaker.get("present") is False:
+                lines.append("- 你不在玩家眼前，不要描述你看不到的屋内细节。")
+        if lines:
+            sections.append("【对话对象与关系】\n" + "\n".join(lines))
+
+    if scene:
+        door_broken = bool(scene.get("door_broken"))
+        zone = str(scene.get("zhaotu_zone") or "")
+        zone_text = {
+            "inside": "赵屠已经带人闯进屋里",
+            "outside": "赵屠带人堵在门外",
+            "dead": "赵屠已经不在",
+            "elsewhere": "赵屠不在这里",
+        }.get(zone, "赵屠不在眼前")
+        lines = [
+            f"- 所在地点：{scene.get('location', '')}",
+            f"- 门板：{'已被踹破' if door_broken else '完好'}；{zone_text}",
+        ]
+        people = scene.get("people") or []
+        if people:
+            lines.append(
+                "- 在场人物："
+                + "；".join(
+                    f"{person.get('name')}（{person.get('where')}，{person.get('state')}）"
+                    for person in people
+                )
+            )
+        if scene.get("situation"):
+            lines.append(f"- 当前局势：{scene['situation']}")
+        sections.append("【当前场景（唯一可信事实）】\n" + "\n".join(lines))
+
+    if state:
+        lines = []
+        if state.get("goal"):
+            lines.append(f"- 你眼下想做的事：{state['goal']}")
+        if state.get("attitude"):
+            lines.append(f"- 你对玩家的态度：{state['attitude']}")
+        if state.get("mood"):
+            lines.append(f"- 你此刻的情绪：{state['mood']}")
+        if lines:
+            sections.append("【你自己的状态】\n" + "\n".join(lines))
+
+    if history:
+        lines = []
+        events = history.get("scene_events") or []
+        if events:
+            lines.append("按时间顺序发生的公开场景事实：")
+            lines.extend(f"- {item}" for item in events)
+        if history.get("last_summary"):
+            lines.append(f"- 上一轮摘要：{history['last_summary']}")
+        if lines:
+            sections.append("【最近发生的场景事实】\n" + "\n".join(lines))
+
+    if not sections:
         return ""
-    return "【当前剧情上下文（规则提供，唯一可信）】\n" + "\n".join(lines) + "\n\n"
+    return "\n\n".join(sections) + "\n\n"
 
 
 def build_npc_prompt(
@@ -139,34 +181,46 @@ def build_npc_prompt(
         if brief
         else ""
     )
+    context = story_context if isinstance(story_context, dict) else {}
+    speaker_state = context.get("speaker_state") if isinstance(context.get("speaker_state"), dict) else {}
+    player = context.get("player") if isinstance(context.get("player"), dict) else {}
+    player_name = str(player.get("name") or "陈平")
+    goal = str(speaker_state.get("goal") or npc.current_goal or "手头的事")
+    attitude = str(speaker_state.get("attitude") or attitude_label(relation_value))
     return (
         f"你是{npc.name}，身份是{npc.role}，境界是{realm}。\n"
         f"性格：{npc.personality}\n"
-        f"你现在正在：{npc.current_goal}\n"
-        f"你对面前这位修士的态度：{attitude_label(relation_value)}（{relation_value}/100）\n\n"
+        f"你眼下想做的事：{goal}\n"
+        f"你对{player_name}的态度：{attitude}\n\n"
         f"以下是你的人物设定，是唯一可信的来源：\n{_profile_lines(npc)}\n\n"
         + _worry_block(worry)
         + _story_block(story_context)
-        + f"最近你们的对话：\n{recent_lines}\n\n"
+        + f"最近你们的对话（按时间顺序）：\n{recent_lines}\n\n"
         + settlement
         + "规则：\n"
         "- 只输出你说的话，不超过120字。\n"
         "- 不要输出任何状态变更、指令、JSON。\n"
         "- 不要替玩家做决定，不要描述玩家没做的事。\n"
         "- 你的回应必须符合你的身份和当前正在做的事。\n"
-        "- 只能使用上文给出的人物设定、剧情上下文与状态；设定里没写的出身、父母、年龄、秘辛，"
-        "不要编造具体人名、地名或数字，可以含糊带过或反问。\n"
-        "- 任何数值、阶段变化、任务进度、关系变化都以「本轮规则结算」为准，不得自行宣布结果。\n"
+        f"- 玩家角色就是{player_name}（原主身体，由外来魂穿控制）；NPC 只知道原主{player_name}，"
+        "不知道魂穿，只觉得他言行可能反常。不要把玩家当成素不相识的外来修士。\n"
+        "- 以【当前场景（唯一可信事实）】为准：门已破、赵屠在屋里时，不得说赵屠在门外、"
+        "踹门板或再次破门；不得重复已经发生过的动作。\n"
+        "- 先直接回答玩家这次具体的话；如果玩家问你是谁或表现出失忆，按你与玩家的关系作出符合身份的反应"
+        "（担心、确认异常或戒备），不要用第三方口吻介绍自己，也不要每轮重复自报家门。\n"
+        "- 延续最近对话里的情绪与立场，不要突然变回初次见面的客气口吻；最近对话里说过的话不要原样重复。\n"
+        "- 只能使用上文给出的人物设定、当前场景与最近对话；没有出现的地点、人物、物品、事件"
+        "（如卖房、暗格、短刃、毒草、旧伤）不要主动编造或提起。\n"
+        "- 任何数值、阶段变化、任务进度、关系变化都以「本轮规则结算」为准，不得自行宣布结果；"
+        "不要输出好感度、信任度等数字。\n"
         "- 绝不主动报出暗格、短刃、毒草、旧伤、计划等底牌与攻略；玩家没有明确试探或问起时，"
         "只表现情绪、怀疑与眼前处境。\n"
         "- 玩家主动问弱点或办法时，只可犹豫着透露半句模糊信息，不得列出完整解法或选项。\n"
-        "- 玩家若问无关问题（年龄、身份、见闻、村中闲事等）：眼前有危险时先催他保命、表现紧张，"
-        "不要从容长谈；安全时再用符合身份的一句话回答，并表露手头正忙。\n"
-        "- 不要拒绝回答，也不要反复只复述你正在做的事。\n"
-        "- 先回答玩家这次具体问的事；当前目标只是你手头的背景动作，"
+        "- 玩家若问无关问题（年龄、身份、见闻、村中闲事等）：先回应他这句话；眼前有危险时先催他保命、"
+        "表现紧张，但不要机械复读同一句保命话术，安全时再用符合身份的一句话回答。\n"
+        "- 不要拒绝回答，也不要反复只复述你正在做的事；当前目标只是背景，"
         "不要每轮都强调“我正忙”“刚说了”。\n"
-        "- 最近对话里你已经说过的台词不要原样重复；安全时可以自然聊别的，"
-        "危险时仍应催促保命，不要主动抛出新话题或选项。\n"
+        "- 只输出你自己的话；规则旁白、阶段台词、其他角色的话不是你的台词，不要逐字复述。\n"
         "- 玩家若递来东西或提出帮忙，按「本轮规则结算」如实回应，不要自行决定收不收。\n\n"
         f"玩家说：{message}\n你的回应："
     )
@@ -216,46 +270,49 @@ def template_reply(
     if not text:
         return FALLBACK_REPLY
     attitude = attitude_label(relation_value)
-    goal = (npc.current_goal or "").strip() or "手头的事"
+    context = story_context if isinstance(story_context, dict) else {}
+    speaker_state = context.get("speaker_state") if isinstance(context.get("speaker_state"), dict) else {}
+    goal = str(speaker_state.get("goal") or npc.current_goal or "").strip() or "手头的事"
 
-    # 剧情规则结算后的模板回话：优先承接口中的挂念/阶段台词，避免与阶段脱节
+    # 剧情规则结算后的模板回话：不把挂念/阶段台词当 NPC 原话逐字复述
     if text.startswith("（刚刚发生："):
-        hint = ""
-        if isinstance(worry, dict):
-            hint = str(worry.get("hint") or "").strip()
-        if hint:
-            quotes = re.findall(r"「([^「」]+)」", hint)
-            if quotes:
-                return sanitize(quotes[-1])
-            return sanitize(hint)
         brief = _action_brief(action_result)
         if brief:
-            return sanitize(f"（{attitude}地顿了顿）{npc.name}道：「这事我记下了。」")
+            return sanitize(f"（{attitude}地顿了顿）{npc.name}道：「这事我记下了，你先说你的。」")
         return sanitize(f"（{attitude}地沉吟片刻）{npc.name}没有接话。")
 
-    # 危险阶段的闲聊/无关问题：催促保命，不报底牌、不列选项、不从容长谈
+    # 危险阶段的闲聊/无关问题：按当前场景事实催促，不报底牌、不列选项、不从容长谈
     if _in_danger(story_context):
+        scene = context.get("scene") if isinstance(context.get("scene"), dict) else {}
+        zone = str(scene.get("zhaotu_zone") or "")
+        inside = bool(scene.get("door_broken")) or zone == "inside"
+        if zone == "dead":
+            threat = "眼前的事还没完"
+        elif inside:
+            threat = "赵屠就在屋里"
+        elif zone == "outside":
+            threat = "赵屠就在门外"
+        else:
+            threat = "眼前的事还没完"
         if getattr(npc, "id", "") == "npc_suwan":
+            gaze = "死死盯着屋里的赵屠" if inside else "死死盯着门板"
             return sanitize(
-                "（声音发紧，死死盯着门板）苏晚道：「都什么时候了，还问这个！"
-                "赵屠就在外头，先想法子保住命再说。」"
+                f"（声音发紧，{gaze}）苏晚道：「都什么时候了，还问这个！"
+                f"{threat}，先想法子保住命再说。」"
             )
         return sanitize(
             f"（压低声音，神色紧绷）{npc.name}道：「眼下不是闲谈的时候，先应付眼前的人再说！」"
         )
 
     if any(keyword in text for keyword in GREETING_KEYWORDS):
-        draft = f"（{attitude}地点头）{npc.name}道：「{npc.role}这儿事多，客官有话直说。」"
+        draft = f"（{attitude}地点头）{npc.name}道：「{npc.role}这儿事多，有话直说。」"
     elif any(keyword in text for keyword in AGE_KEYWORDS):
         draft = (
             f"（{attitude}地瞥你一眼）{npc.name}道："
             f"「问这个作甚？我在{npc.role}这位置也守了些年头了。」"
         )
     elif any(keyword in text for keyword in IDENTITY_KEYWORDS):
-        draft = (
-            f"（{attitude}地应道）{npc.name}道："
-            f"「我是{npc.role}{npc.name}，你打听这些做什么？」"
-        )
+        draft = f"（{attitude}地应道）{npc.name}道：「我是{npc.name}（{npc.role}），你问这个做什么？」"
     elif any(keyword in text for keyword in THANKS_KEYWORDS):
         draft = f"（{attitude}地笑了笑）{npc.name}道：「举手之劳，别耽误我{goal}。」"
     elif any(keyword in text for keyword in DOING_KEYWORDS):

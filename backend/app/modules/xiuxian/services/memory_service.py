@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 
-MEMORY_MAX_TURNS = 5
-MEMORY_MAX_CHARS = 800
+MEMORY_MAX_TURNS = 8
+MEMORY_MAX_CHARS = 1200
 SUMMARY_MAX_CHARS = 60
 
 

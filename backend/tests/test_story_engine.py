@@ -821,7 +821,8 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
 
     second = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
     assert second is not None
-    assert "踹开" in second.scene_text or "踹" in second.scene_text
+    assert "欠条" in second.scene_text and "门框" in second.scene_text
+    assert "踹开" not in second.scene_text
     assert env.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
     assert env.player_story()["flags"]["delay_turns"] == 0
     events = env.repository.list_events()
@@ -830,6 +831,28 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
         event.type == "zhaotu_escalate" and event.payload.get("reason") == "linger"
         for event in events
     )
+
+    # 第二阶段仍在门外：拖延一次只警告，再拖延一次才破门进入 degrade_and_take
+    third = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert third is not None
+    assert "门板" in third.scene_text and "滚出来" in third.scene_text
+    assert "破木门被一脚踹开" not in third.scene_text
+    fourth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert fourth is not None
+    assert "破木门被一脚踹开" in fourth.scene_text and "闯了进来" in fourth.scene_text
+    assert env.npc_state("npc_zhaotu")["stage"] == "degrade_and_take"
+    assert env.player_story()["flags"]["door_broken"] is True
+
+    # 破门入屋后：警告必须是屋内文案，升级不得再次“破门”
+    fifth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert fifth is not None
+    assert "屋里" in fifth.scene_text and "门板" not in fifth.scene_text
+    assert "踹" not in fifth.scene_text and "门外" not in fifth.scene_text
+    sixth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert sixth is not None
+    assert env.npc_state("npc_zhaotu")["stage"] == "violent_force"
+    assert "赵屠在屋里" in sixth.scene_text
+    assert "破木门被一脚踹开" not in sixth.scene_text
 
     env2 = make_env(tmp_path / "generic")
     look = env2.story.apply_action("player_default", "look_around")
@@ -849,6 +872,22 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
     protect = env2.story.apply_action("player_default", "protect_suwan")
     assert protect.ok is True
     assert env2.player_story()["flags"]["delay_turns"] == 0
+    assert env2.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
+    # 再经过两次拖延对话，从门口进入破门入屋阶段
+    assert env2.talk.talk("player_default", "npc_suwan", "今天天气怎么样？") is not None
+    assert env2.talk.talk("player_default", "npc_suwan", "今天天气怎么样？") is not None
+    assert env2.npc_state("npc_zhaotu")["stage"] == "degrade_and_take"
+    assert env2.player_story()["flags"]["door_broken"] is True
+
+    look_after = env2.story.apply_action("player_default", "look_around")
+    assert look_after.ok is True and "破木门歪在一边" in look_after.rule_text
+    assert "门板被踹得发颤" not in look_after.rule_text
+    assert "屋里" in look_after.scene_text and "踹" not in look_after.scene_text
+    listen_after = env2.story.apply_action("player_default", "listen_outside")
+    assert listen_after.ok is True and "门外" not in listen_after.rule_text
+    assert "破木门" in listen_after.rule_text
+    assert "破木门被一脚踹开" not in listen_after.scene_text
+    assert "赵屠在屋里" in listen_after.scene_text
 
     env3 = make_env(tmp_path / "talk_look")
     look_talk = env3.talk.talk("player_default", "npc_suwan", "环顾四周")

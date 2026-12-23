@@ -14,6 +14,7 @@ import logging
 from app.modules.xiuxian.dto.xiuxian_dto import ActionResultDTO, TalkResultDTO
 from app.modules.xiuxian.models.xiuxian import Dialogue
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
+from app.modules.xiuxian.services.dialogue_context import build_dialogue_context
 from app.modules.xiuxian.services.llm_narrator import (
     FALLBACK_REPLY,
     Narrator,
@@ -132,10 +133,11 @@ class TalkService:
         relation = self.repository.get_relation(player_id, npc_id)
         recent_lines = build_memory_lines(self.repository, player_id, npc_id, npc.name)
         worry = self.story_service.main_worry(npc_id) if self.story_service else None
-        story_context = (
-            self.story_service.prompt_context(player_id, npc_id)
-            if self.story_service
-            else None
+        story_context = build_dialogue_context(
+            self.repository,
+            player_id,
+            npc_id,
+            story_service=self.story_service,
         )
         delta = compute_relation_delta(message)
         effective_relation = clamp_value(relation.value + delta)

@@ -42,6 +42,8 @@ from app.modules.xiuxian.services.talk_intent import is_question, match_story_ac
         ("npc_zhaotu", "签下卖身契", "sign_indenture", {}),
         ("npc_zhaotu", "卖祖屋", "sell_house", {}),
         ("npc_zhaotu", "交出苏晚", "hand_over_suwan", {}),
+        ("npc_suwan", "你带走呗，反正我不认识她", "hand_over_suwan", {}),
+        ("npc_zhaotu", "把她交给你，我不管了", "hand_over_suwan", {}),
         ("npc_zhaotu", "跪地求饶", "kneel", {}),
         ("npc_zhaotu", "假意暴露顺从", "feign_obey", {}),
         ("npc_zhaotu", "我答应你", "accept_terms", {}),

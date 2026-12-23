@@ -98,25 +98,57 @@ def test_story_context_prompt_injects_attitudes_without_raw_secrets() -> None:
         relation_value=60,
         worry={"title": "活下去", "hint": "苏晚咬着唇。"},
         story_context={
-            "stage_label": "收了钱仍不收手，要苏晚陪夜抵利息",
-            "pressure": "赵屠把欠条拍在桌上。",
-            "location": "破旧土屋",
-            "suwan_trust": 78,
-            "suwan_fear": 65,
-            "suwan_suspicion": 10,
-            "shibo_stance": "sympathy",
-            "soul_sync": 55,
+            "speaker": {
+                "npc_id": "npc_suwan",
+                "name": "苏晚",
+                "role": "妻子",
+                "relation_to_player": "你是陈平的妻子；眼前的人就是你的丈夫陈平",
+                "present": True,
+                "where": "屋里",
+            },
+            "player": {
+                "name": "陈平",
+                "identity": "魂穿者（NPC 只看到原主陈平，不知道魂穿）",
+                "location": "破旧土屋",
+            },
+            "scene": {
+                "location_id": "home",
+                "location": "破旧土屋",
+                "door_broken": True,
+                "zhaotu_zone": "inside",
+                "people": [
+                    {"name": "苏晚", "where": "屋里", "state": "惊惧强撑"},
+                    {"name": "赵屠", "where": "屋里", "state": "已带人闯入"},
+                ],
+                "situation": "赵屠已经破门闯进屋里，逼陈平表态。",
+            },
+            "speaker_state": {
+                "goal": "活下去，保住清白与这个家",
+                "attitude": "友善",
+                "mood": "惊惧、戒备",
+            },
+            "history": {
+                "scene_events": [
+                    "破木门被一脚踹开，赵屠带着赵大、赵二闯了进来。"
+                ],
+                "last_summary": "玩家「你谁啊」→「我是苏晚」",
+            },
+            "stage": "degrade_and_take",
+            "stage_label": "得寸进尺，要苏晚再陪三天并当面羞辱",
             "known_facts": ["地契藏在灶台暗格"],
-            "speaking_npc": "npc_suwan",
         },
     )
-    assert "苏晚当前态度：对陈平信任较深，不安，未起疑" in prompt
-    assert "石伯当前立场：同情陈家" in prompt
-    assert "残魂低语" in prompt
+    assert "你与陈平的关系：你是陈平的妻子" in prompt
+    assert "你对陈平的态度：友善" in prompt
+    assert "你此刻的情绪：惊惧、戒备" in prompt
+    assert "门板：已被踹破；赵屠已经带人闯进屋里" in prompt
+    assert "破木门被一脚踹开" in prompt
+    assert "赵屠就在门外" not in prompt
     assert "地契藏在灶台暗格" not in prompt  # 底牌不再直接喂给 LLM
+    assert "苏晚咬着唇" not in prompt  # 挂念 hint 不再直接喂给 LLM
     assert "绝不主动报出暗格" in prompt
     assert "眼前有危险时先催他保命" in prompt
-    assert "78" not in prompt  # 只给定性口径，不把内部数值直接喂给 LLM
+    assert "78" not in prompt and "/100" not in prompt  # 只给定性口径，不把内部数值喂给 LLM
 
 
 def test_v3_state_claims_are_filtered() -> None:

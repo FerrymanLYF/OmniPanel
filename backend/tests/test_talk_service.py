@@ -11,6 +11,7 @@ from app.core.container import get_talk_service
 from app.main import app
 from app.modules.xiuxian.models.xiuxian import Npc
 from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRepository
+from app.modules.xiuxian.services.dialogue_context import build_dialogue_context
 from app.modules.xiuxian.services.llm_narrator import (
     FALLBACK_REPLY,
     StubNarrator,
@@ -144,6 +145,10 @@ def test_talk_unknown_player_or_npc_returns_404(repository: SqliteXiuxianReposit
 
 
 def test_state_instruction_injection_falls_back(repository: SqliteXiuxianRepository) -> None:
+    npc = repository.get_npc("npc_shibo")
+    assert npc is not None
+    expected_context = build_dialogue_context(repository, "player_default", "npc_shibo")
+    expected = template_reply(npc, "你好", 50, story_context=expected_context)
     client = _client(repository, _InjectingNarrator())
     try:
         response = client.post(
@@ -152,9 +157,6 @@ def test_state_instruction_injection_falls_back(repository: SqliteXiuxianReposit
         )
         assert response.status_code == 200
         body = response.json()
-        npc = repository.get_npc("npc_shibo")
-        assert npc is not None
-        expected = template_reply(npc, "你好", 50)
         assert body["source"] == "fallback"
         assert body["reply"] == expected
         assert body["reply"] != FALLBACK_REPLY
@@ -168,6 +170,10 @@ def test_state_instruction_injection_falls_back(repository: SqliteXiuxianReposit
 
 
 def test_narrator_exception_falls_back(repository: SqliteXiuxianRepository) -> None:
+    npc = repository.get_npc("npc_suwan")
+    assert npc is not None
+    expected_context = build_dialogue_context(repository, "player_default", "npc_suwan")
+    expected = template_reply(npc, "在吗", 50, story_context=expected_context)
     client = _client(repository, _BrokenNarrator())
     try:
         response = client.post(
@@ -176,10 +182,8 @@ def test_narrator_exception_falls_back(repository: SqliteXiuxianRepository) -> N
         )
         assert response.status_code == 200
         body = response.json()
-        npc = repository.get_npc("npc_suwan")
-        assert npc is not None
         assert body["source"] == "fallback"
-        assert body["reply"] == template_reply(npc, "在吗", 50)
+        assert body["reply"] == expected
         assert body["reply"] != FALLBACK_REPLY
     finally:
         app.dependency_overrides.clear()
