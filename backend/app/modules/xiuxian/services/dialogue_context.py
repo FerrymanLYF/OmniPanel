@@ -269,6 +269,10 @@ def build_dialogue_context(
             "name": player.name if player is not None else "陈平",
             "identity": "魂穿者（NPC 只看到原主陈平，不知道魂穿）",
             "location": scene["location"],
+            "identity_doubt": bool(
+                action_result is not None
+                and str(getattr(action_result, "intent", "")) == "identity_doubt"
+            ),
         },
         "scene": {
             "location_id": scene["location_id"],

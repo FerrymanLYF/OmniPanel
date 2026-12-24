@@ -140,7 +140,7 @@ def test_scene_door_state_event_history_and_whitelist(tmp_path: Path) -> None:
     assert "赵屠已经破门闯进屋里" in ctx["scene"]["situation"]
 
     events = ctx["history"]["scene_events"]
-    assert any("破木门被一脚踹开" in item for item in events)
+    assert any("破木门轰然塌开" in item for item in events)
     assert len(events) == len(set(events))
     assert ctx["history"]["last_summary"]
     prompt = build_npc_prompt(

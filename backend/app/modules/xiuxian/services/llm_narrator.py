@@ -103,6 +103,8 @@ def _story_block(story_context: dict | None) -> str:
             lines.append(
                 f"- 玩家角色是{player_name}（{player['identity']}）；你只看到原主{player_name}，不知道魂穿。"
             )
+        if player and player.get("identity_doubt"):
+            lines.append("- 玩家刚否认认识你或质疑自己不是原主，必须按身份表现出惊疑与戒备，不得继续按原配/熟人剧本。")
         if speaker:
             lines.append(f"- 你此刻的位置：{speaker.get('where') or '不在玩家眼前'}")
             if speaker.get("present") is False:
@@ -207,7 +209,8 @@ def build_npc_prompt(
         "- 以【当前场景（唯一可信事实）】为准：门已破、赵屠在屋里时，不得说赵屠在门外、"
         "踹门板或再次破门；不得重复已经发生过的动作。\n"
         "- 先直接回答玩家这次具体的话；如果玩家问你是谁或表现出失忆，按你与玩家的关系作出符合身份的反应"
-        "（担心、确认异常或戒备），不要用第三方口吻介绍自己，也不要每轮重复自报家门。\n"
+        "（担心、确认异常或戒备），不要用第三方口吻介绍自己，也不要每轮重复自报家门；"
+        "玩家否认认识你时，必须惊疑后退、护住要害或起疑，不得继续按原配妻子剧本催他顶门。\n"
         "- 延续最近对话里的情绪与立场，不要突然变回初次见面的客气口吻；最近对话里说过的话不要原样重复。\n"
         "- 只能使用上文给出的人物设定、当前场景与最近对话；没有出现的地点、人物、物品、事件"
         "（如卖房、暗格、短刃、毒草、旧伤）不要主动编造或提起。\n"
@@ -295,6 +298,13 @@ def template_reply(
         else:
             threat = "眼前的事还没完"
         if getattr(npc, "id", "") == "npc_suwan":
+            if any(keyword in text for keyword in IDENTITY_KEYWORDS) or any(
+                keyword in text for keyword in ("你是谁", "很熟吗", "不认识你", "不认得你", "你不是")
+            ):
+                return sanitize(
+                    "（后退半步，手护住袖口，眼神发紧）苏晚道："
+                    "「你……怎么连我都不认得了？还是撞坏了脑子？」"
+                )
             gaze = "死死盯着屋里的赵屠" if inside else "死死盯着门板"
             return sanitize(
                 f"（声音发紧，{gaze}）苏晚道：「都什么时候了，还问这个！"

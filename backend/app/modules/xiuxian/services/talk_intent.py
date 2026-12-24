@@ -29,6 +29,22 @@ _CN_DIGITS = {
     "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
 }
 _ATTACK_BLOCKERS = ("打坐", "打量", "打听", "打开", "打发", "打招呼", "打伞")
+IDENTITY_DOUBT_HINTS = (
+    "你是谁", "你谁", "我们很熟吗", "很熟吗", "不认识你", "不认得你",
+    "我们认识吗", "你不是", "换了个人", "变了个", "失忆", "装什么傻",
+    "你是陈平吗", "你到底是谁",
+)
+IDENTITY_DOUBT_EXCLUSIONS = (
+    "不认识她", "不认识苏晚", "不管她", "不要她", "随你便", "你带走",
+)
+
+
+def is_identity_doubt(text: str) -> bool:
+    """识别玩家质疑/否认与原主身份的发言；不替代行动路由，只触发规则后果。"""
+    content = (text or "").strip()
+    if not content or any(word in content for word in IDENTITY_DOUBT_EXCLUSIONS):
+        return False
+    return any(word in content for word in IDENTITY_DOUBT_HINTS)
 
 
 def is_question(text: str) -> bool:

@@ -31,7 +31,7 @@ from app.modules.xiuxian.services.relation_service import (
     clamp_value,
     compute_relation_delta,
 )
-from app.modules.xiuxian.services.talk_intent import match_story_action
+from app.modules.xiuxian.services.talk_intent import is_identity_doubt, match_story_action
 
 logger = logging.getLogger("app.xiuxian.talk")
 
@@ -129,15 +129,24 @@ class TalkService:
                     scene_text=result.scene_text,
                 )
 
-        # 2) 普通自由对话
+        # 2) 普通自由对话（先结算「不像原主」的规则后果，再让 LLM 依结果叙事）
         relation = self.repository.get_relation(player_id, npc_id)
         recent_lines = build_memory_lines(self.repository, player_id, npc_id, npc.name)
         worry = self.story_service.main_worry(npc_id) if self.story_service else None
+        identity_result = None
+        if self.story_service is not None and is_identity_doubt(message):
+            try:
+                identity_result = self.story_service.apply_identity_doubt(
+                    player_id, npc_id, message
+                )
+            except Exception:  # noqa: BLE001 - 身份质疑后果失败不阻断对话
+                identity_result = None
         story_context = build_dialogue_context(
             self.repository,
             player_id,
             npc_id,
             story_service=self.story_service,
+            action_result=identity_result,
         )
         delta = compute_relation_delta(message)
         effective_relation = clamp_value(relation.value + delta)
@@ -146,11 +155,14 @@ class TalkService:
             message,
             effective_relation,
             recent_lines,
-            action_result=None,
+            action_result=identity_result,
             worry=worry,
             story_context=story_context,
         )
-        logger.info("stage=talk source=%s npc_id=%s intent=", source, npc_id)
+        logger.info(
+            "stage=talk source=%s npc_id=%s intent=%s",
+            source, npc_id, identity_result.intent if identity_result else "",
+        )
         summary = summarize_turn(message, reply)
         with self.repository.transaction():
             self.repository.add_dialogue(
@@ -187,13 +199,13 @@ class TalkService:
                 logger.warning("stage=talk delay_pressure error", exc_info=True)
         return TalkResultDTO(
             reply=reply,
-            state_changed=delta != 0 or bool(scene_text),
+            state_changed=delta != 0 or bool(scene_text) or identity_result is not None,
             relation_delta=delta,
             memory_summary=summary,
             source=source,
-            intent="",
+            intent=identity_result.intent if identity_result else "",
             scene_text=scene_text,
-            action_result=None,
+            action_result=identity_result,
         )
 
     def list_dialogues(

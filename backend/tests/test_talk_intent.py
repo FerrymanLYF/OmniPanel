@@ -81,3 +81,14 @@ def test_questions_and_small_talk_are_not_matched() -> None:
     assert match_story_action("npc_suwan", "你今年多大了？") is None
     assert match_story_action("npc_suwan", "今天天气怎么样？") is None
     assert match_story_action("npc_zhaotu", "") is None
+
+
+def test_identity_doubt_detection_excludes_hand_over_suwan() -> None:
+    from app.modules.xiuxian.services.talk_intent import is_identity_doubt
+
+    assert is_identity_doubt("你是谁") is True
+    assert is_identity_doubt("你谁啊，还让我帮你，我们很熟吗？") is True
+    assert is_identity_doubt("你不是陈平吧？") is True
+    assert is_identity_doubt("不认识她，你带走呗") is False
+    assert is_identity_doubt("你多大了？") is False
+    assert is_identity_doubt("环顾四周") is False

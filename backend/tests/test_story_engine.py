@@ -146,7 +146,15 @@ def test_content_initial_view_and_ack_opening(tmp_path: Path) -> None:
     view = env.story.view("player_default")
     assert view is not None
     assert view.opening["seen"] is False
-    assert [beat["id"] for beat in view.opening["beats"]] == ["op_1", "op_2", "op_3", "op_4"]
+    assert [beat["id"] for beat in view.opening["beats"]] == [
+        "op_1", "op_2", "op_3", "op_4", "op_5", "op_6"
+    ]
+    memory_text = "".join(
+        beat["text"] for beat in view.opening["beats"] if beat["kind"] == "memory"
+    )
+    assert "三十灵石" in memory_text and "苏晚" in memory_text
+    assert "暗格" not in memory_text and "短刃" not in memory_text
+    assert view.dilemma.scene_scope == "门外"
     assert view.location.id == "home"
     assert {actor.name for actor in view.actors} == {"苏晚", "赵屠", "赵大", "赵二"}
     assert view.known_facts == []
@@ -814,87 +822,89 @@ def test_delay_pressure_on_unrelated_talk_and_generic_actions(tmp_path: Path) ->
     assert first.source == "template"
     assert "保住命" in first.reply or "什么时候" in first.reply
     assert "短刃" not in first.reply and "旧伤" not in first.reply and "毒草" not in first.reply
-    assert "门外" in first.scene_text or "门板" in first.scene_text
+    assert "狠踹一脚门板" in first.scene_text
     assert env.npc_state("npc_zhaotu")["stage"] == "debt_collection"
     assert env.npc_state("npc_zhaotu")["patience"] == 2
     assert env.player_story()["flags"]["delay_turns"] == 1
 
     second = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
     assert second is not None
-    assert "欠条" in second.scene_text and "门框" in second.scene_text
-    assert "踹开" not in second.scene_text
-    assert env.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
-    assert env.player_story()["flags"]["delay_turns"] == 0
+    assert "门闩咔啦裂开" in second.scene_text
+    assert "塌开" not in second.scene_text
+    assert env.npc_state("npc_zhaotu")["stage"] == "debt_collection"
+    assert env.npc_state("npc_zhaotu")["patience"] == 1
+    assert env.player_story()["flags"]["delay_turns"] == 2
     events = env.repository.list_events()
-    assert any(event.type == "zhaotu_warning" and event.payload.get("reason") == "linger" for event in events)
-    assert any(
-        event.type == "zhaotu_escalate" and event.payload.get("reason") == "linger"
-        for event in events
-    )
+    warnings = [e for e in events if e.type == "zhaotu_warning" and e.payload.get("reason") == "linger"]
+    assert len(warnings) == 2 and warnings[0].payload["text"] != warnings[1].payload["text"]
 
-    # 第二阶段仍在门外：拖延一次只警告，再拖延一次才破门进入 degrade_and_take
+    # 第 3 次拖延：门板塌开，赵屠带人进屋，正文不再复读门外踹门
     third = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
     assert third is not None
-    assert "门板" in third.scene_text and "滚出来" in third.scene_text
-    assert "破木门被一脚踹开" not in third.scene_text
-    fourth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
-    assert fourth is not None
-    assert "破木门被一脚踹开" in fourth.scene_text and "闯了进来" in fourth.scene_text
+    assert "破木门轰然塌开" in third.scene_text and "踩住你胸口" in third.scene_text
     assert env.npc_state("npc_zhaotu")["stage"] == "degrade_and_take"
     assert env.player_story()["flags"]["door_broken"] is True
+    assert env.player_story()["flags"]["delay_turns"] == 0
+    assert env.story.view("player_default").dilemma.scene_scope == "屋里"
+    assert any(
+        event.type == "zhaotu_escalate" and event.payload.get("reason") == "linger"
+        for event in env.repository.list_events()
+    )
 
-    # 破门入屋后：警告必须是屋内文案，升级不得再次“破门”
+    # 入屋短回合：当面逼签/拉人两条递进，第 3 次推进 violent_force，不卡死
+    fourth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
+    assert fourth is not None
+    assert "按了手印" in fourth.scene_text and "门板" not in fourth.scene_text
+    assert "门外" not in fourth.scene_text and "塌开" not in fourth.scene_text
     fifth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
     assert fifth is not None
-    assert "屋里" in fifth.scene_text and "门板" not in fifth.scene_text
-    assert "踹" not in fifth.scene_text and "门外" not in fifth.scene_text
+    assert "拽过苏晚" in fifth.scene_text
     sixth = env.talk.talk("player_default", "npc_suwan", "今天天气怎么样？")
     assert sixth is not None
     assert env.npc_state("npc_zhaotu")["stage"] == "violent_force"
     assert "赵屠在屋里" in sixth.scene_text
-    assert "破木门被一脚踹开" not in sixth.scene_text
+    assert "塌开" not in sixth.scene_text
 
     env2 = make_env(tmp_path / "generic")
     look = env2.story.apply_action("player_default", "look_around")
     assert look.ok is True and "灶台" in look.rule_text
-    assert "滚出来" not in look.rule_text
-    assert "滚出来" in look.scene_text
+    assert "砖缝" in look.rule_text
+    assert env2.player_story()["flags"]["clue_stove_crack"] is True
+    assert "狠踹一脚门板" in look.scene_text
     assert env2.player_story()["flags"]["delay_turns"] == 1
     listen = env2.story.apply_action("player_default", "listen_outside")
-    assert listen.ok is True and ("门外" in listen.rule_text or "门板" in listen.rule_text)
-    assert env2.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
-    assert env2.player_story()["flags"]["delay_turns"] == 0
+    assert listen.ok is True and "门外脚步" in listen.rule_text
+    assert "后窗" in listen.rule_text
+    assert env2.player_story()["flags"]["clue_window_unwatched"] is True
+    assert "门闩咔啦裂开" in listen.scene_text
+    assert env2.npc_state("npc_zhaotu")["stage"] == "debt_collection"
+    assert env2.player_story()["flags"]["delay_turns"] == 2
 
     meditate = env2.story.apply_action("player_default", "meditate")
     assert meditate.ok is True
     assert "静不下心" in meditate.rule_text
-    assert env2.player_story()["flags"]["delay_turns"] == 1
+    assert "破木门轰然塌开" in meditate.scene_text
+    assert env2.npc_state("npc_zhaotu")["stage"] == "degrade_and_take"
+    assert env2.player_story()["flags"]["door_broken"] is True
     protect = env2.story.apply_action("player_default", "protect_suwan")
     assert protect.ok is True
     assert env2.player_story()["flags"]["delay_turns"] == 0
-    assert env2.npc_state("npc_zhaotu")["stage"] == "humiliate_and_test"
-    # 再经过两次拖延对话，从门口进入破门入屋阶段
-    assert env2.talk.talk("player_default", "npc_suwan", "今天天气怎么样？") is not None
-    assert env2.talk.talk("player_default", "npc_suwan", "今天天气怎么样？") is not None
-    assert env2.npc_state("npc_zhaotu")["stage"] == "degrade_and_take"
-    assert env2.player_story()["flags"]["door_broken"] is True
 
     look_after = env2.story.apply_action("player_default", "look_around")
     assert look_after.ok is True and "破木门歪在一边" in look_after.rule_text
     assert "门板被踹得发颤" not in look_after.rule_text
-    assert "屋里" in look_after.scene_text and "踹" not in look_after.scene_text
+    assert "按了手印" in look_after.scene_text and "踹" not in look_after.scene_text
     listen_after = env2.story.apply_action("player_default", "listen_outside")
     assert listen_after.ok is True and "门外" not in listen_after.rule_text
     assert "破木门" in listen_after.rule_text
-    assert "破木门被一脚踹开" not in listen_after.scene_text
-    assert "赵屠在屋里" in listen_after.scene_text
+    assert "塌开" not in listen_after.scene_text
 
     env3 = make_env(tmp_path / "talk_look")
     look_talk = env3.talk.talk("player_default", "npc_suwan", "环顾四周")
     assert look_talk is not None
-    assert "滚出来" in look_talk.scene_text
+    assert "狠踹一脚门板" in look_talk.scene_text
     assert look_talk.action_result is not None
-    assert "滚出来" not in look_talk.action_result.text
+    assert "狠踹一脚门板" not in look_talk.action_result.text
 
 
 def test_suwan_plan_lines_and_hud_hint_do_not_spoil(tmp_path: Path) -> None:
@@ -910,3 +920,87 @@ def test_suwan_plan_lines_and_hud_hint_do_not_spoil(tmp_path: Path) -> None:
     assert view is not None
     assert view.dilemma.hint
     assert "耐心" not in view.dilemma.hint
+
+
+def test_identity_doubt_consequences_and_non_empty_reply(tmp_path: Path) -> None:
+    """玩家质疑身份必须有世界后果，且任何输入都不得返回空回复。"""
+    env = make_env(tmp_path, RecordingNarrator(""))
+    res = env.talk.talk("player_default", "npc_suwan", "你谁啊，还让我帮你，我们很熟吗？")
+    assert res is not None
+    assert res.reply.strip()
+    assert res.source in ("llm", "template", "rule", "fallback")
+    assert res.intent == "identity_doubt"
+    assert res.action_result is not None
+    assert "后退半步" in res.action_result.text
+    assert "残魂" in res.action_result.text and "三十灵石" in res.action_result.text
+    assert "嗤笑" in res.action_result.text
+    assert "连我都不认得了" in res.reply
+    assert env.npc_state("npc_suwan")["suspicion"] == 30
+    assert env.npc_state("npc_suwan")["trust"] == 55
+    assert env.player_story()["known_facts"] == []
+    assert any(e.type == "soul_echo" for e in env.repository.list_events())
+    assert "狠踹一脚门板" in res.scene_text
+
+    # 对其他人质疑身份也有反应，且不空回复
+    zhao = env.talk.talk("player_default", "npc_zhaotu", "你是谁？")
+    assert zhao is not None and zhao.reply.strip()
+    assert zhao.action_result is not None and "戒备" in zhao.action_result.text
+
+    # 「不认识她」仍属于交出苏晚规则，不被身份质疑误伤
+    from app.modules.xiuxian.services.talk_intent import match_story_action
+
+    assert match_story_action("npc_zhaotu", "你带走呗，反正我不认识她") == ("hand_over_suwan", {})
+
+
+def test_probe_clues_and_face_slap_result_report(tmp_path: Path) -> None:
+    """探查落可累积筹码 flag（不自动解锁底牌），打脸给出明确结果播报。"""
+    env = make_env(tmp_path)
+    look = env.story.apply_action("player_default", "look_around")
+    assert look.ok is True
+    assert look.rule_text.count("。") <= 2
+    assert env.player_story()["flags"]["clue_stove_crack"] is True
+    assert env.player_story()["known_facts"] == []
+
+    survey = env.story.apply_action("player_default", "search_house", {"target": "survey"})
+    assert survey.ok is True and "砖缝" in survey.rule_text
+    assert env.player_story()["known_facts"] == []
+
+    sleeve = env.story.apply_action("player_default", "probe_suwan_sleeve")
+    assert sleeve.ok is True and "suwan_blade" in env.player_story()["known_facts"]
+    assert env.player_story()["flags"]["clue_suwan_sleeve"] is True
+
+    memory = env.story.apply_action("player_default", "recall_soul_memory")
+    assert memory.ok is True and "zhaotu_rib_wound" in env.player_story()["known_facts"]
+    assert env.player_story()["flags"]["clue_zhaotu_rib"] is True
+
+    story = env.story._ensure_player("player_default")
+    report = env.story._face_slap("player_default", story, 1, "test", "赵屠捂着左肋退开半步。")
+    assert "挂了彩" in report and "没倒下" in report
+    face_events = [e for e in env.repository.list_events() if e.type == "face_slap"]
+    assert face_events and face_events[-1].payload["text"] == report
+
+
+def test_narrate_stub_source_normalized_and_never_empty(tmp_path: Path) -> None:
+    class StubSourceNarrator:
+        source = "stub"
+
+        def reply(self, *args, **kwargs):
+            return "我护着你。"
+
+    class EmptyNarrator:
+        source = "llm"
+
+        def reply(self, *args, **kwargs):
+            return ""
+
+    env = make_env(tmp_path, StubSourceNarrator())
+    result = env.story.apply_action("player_default", "protect_suwan")
+    assert result.ok is True
+    assert result.source == "template"
+    assert result.reply.strip()
+
+    env2 = make_env(tmp_path / "empty", EmptyNarrator())
+    result2 = env2.story.apply_action("player_default", "protect_suwan")
+    assert result2.ok is True
+    assert result2.source == "fallback"
+    assert result2.reply.strip()

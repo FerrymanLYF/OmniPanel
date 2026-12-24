@@ -221,6 +221,7 @@ class StoryDilemmaDTO(BaseModel):
     patience_line: str = ""
     hint: str = ""
     window_open: bool = True
+    scene_scope: str = ""
 
 
 class StorySoulDTO(BaseModel):

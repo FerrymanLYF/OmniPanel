@@ -13,6 +13,7 @@ import random
 from datetime import datetime
 
 from app.modules.xiuxian.dto.xiuxian_dto import (
+    ActionResultDTO,
     NpcBriefDTO,
     StoryActionOptionDTO,
     StoryActionResultDTO,
@@ -44,6 +45,7 @@ from app.modules.xiuxian.services.llm_narrator import (
     template_reply,
 )
 from app.modules.xiuxian.services.memory_service import build_memory_lines
+from app.modules.xiuxian.services.talk_intent import is_identity_doubt
 
 STORY_NPC_IDS = ("npc_suwan", "npc_zhaotu", "npc_shibo", "npc_zhaoda", "npc_zhaoer")
 SOUL_COOP_ACTIONS = {
@@ -439,17 +441,23 @@ class StoryService:
         self, player_id: str, story: dict, tier: int, reason: str, text: str
     ) -> str:
         multiplier = self._witness_multiplier(story)
+        outcome = {
+            1: "赵屠挂了彩，却没倒下，眼里只剩狠意。",
+            2: "村里的风向变了，赵屠再不能一手遮天。",
+            3: "赵屠倒下，在场的人四散退开，这口气终于出了。",
+        }.get(tier, "")
+        report = f"{text}{outcome}" if outcome and outcome not in text else text
         payload = {
             "player_id": player_id,
             "tier": tier,
             "reason": reason,
             "witness_multiplier": multiplier,
             "location": story.get("location", "home"),
-            "text": text,
+            "text": report,
         }
         self._emit("face_slap", payload, player_id=None)
         self._set_flag(story, "last_face_slap_tier", tier)
-        return text
+        return report
 
     def _emit(self, event_type: str, payload: dict, player_id: str | None = None):
         return self.events.emit(event_type, payload, player_id=player_id)
@@ -657,15 +665,14 @@ class StoryService:
         changed = False
         delay_acted = False
         if target == "survey":
+            crack = config.get("clues", {}).get("clue_stove_crack", "灶台后的砖缝似乎松过，像是能撬开。")
             if self._flag(story, "surveyed_house"):
-                texts.append("屋里能藏东西的地方不多：灶台后头、旧木箱、灶间角落。")
+                texts.append(f"能藏东西的地方没变：灶台后头、旧木箱、灶间角落。{crack}")
             else:
                 self._set_flag(story, "surveyed_house", True)
-                texts.append(
-                    "土屋不大：一张破木床、一口旧灶台、墙角堆着药篓，门板被踹得发颤。"
-                    "灶台后头的砖缝似乎松过，灶间角落像还搁着什么铁器。"
-                )
-            changed = True
+                self._set_flag(story, "clue_stove_crack", True)
+                changed = True
+                texts.append(f"一张破木床、一口旧灶台、一只旧木箱。{crack}")
             scene_text = self._delay_pressure_locked(player_id, story, config)
             delay_acted = True
         elif target == "stove":
@@ -719,54 +726,65 @@ class StoryService:
 
     def _act_look_around(self, player_id, story, config, params, seed):
         location = story.get("location", "home")
+        clues = config.get("clues", {})
+        crack = clues.get("clue_stove_crack", "灶台后的砖缝似乎松过，像是能撬开。")
+        newly_found = False
         if location == "village_entrance":
-            text = "老槐树的枝叶在风里轻响，村口石碑旁落着几片枯叶，石伯按刀站在路口，远处村道空荡荡的。"
+            text = "老槐树下，石伯按刀守着村口，远处村道空荡荡的。"
         elif location == "butcher_shop":
-            text = "肉铺案板油光发亮，挂钩上悬着半扇猪肉，赵大赵二在门口晃悠，时不时朝土屋方向张望。"
+            text = "肉铺案板油光发亮，赵大赵二在门口晃悠，朝土屋方向张望。"
         else:
             scene = resolve_scene_state(self.repository, player_id, config)
-            if scene["door_broken"]:
-                text = "土屋不大：一张破木床、一口旧灶台、墙角堆着药篓，破木门歪在一边，赵屠已经带人闯进屋里。灶台后头的砖缝似乎松过。"
-            elif scene["zhaotu_zone"] == "dead":
-                text = "土屋不大：一张破木床、一口旧灶台、墙角堆着药篓，屋里静得发闷。灶台后头的砖缝似乎松过。"
-            else:
-                text = "土屋不大：一张破木床、一口旧灶台、墙角堆着药篓，门板被踹得发颤。灶台后头的砖缝似乎松过。"
+            door_note = (
+                "破木门歪在一边，赵屠已经闯进屋里。"
+                if scene["door_broken"]
+                else "门板被踹得发颤。" if scene["zhaotu_zone"] != "dead" else "屋里静得发闷。"
+            )
+            text = f"一张破木床、一口旧灶台，{door_note}{crack}"
+            newly_found = not self._flag(story, "clue_stove_crack")
+            self._set_flag(story, "surveyed_house", True)
+            self._set_flag(story, "clue_stove_crack", True)
         pressure = self._delay_pressure_locked(player_id, story, config)
         return {
             "rule_text": text,
             "scene_text": pressure,
-            "state_changed": bool(pressure),
+            "state_changed": bool(pressure) or newly_found,
             "llm_narrate": False,
             "delay_acted": True,
         }
 
     def _act_listen_outside(self, player_id, story, config, params, seed):
         location = story.get("location", "home")
+        newly_found = False
+        window_clue = config.get("clues", {}).get(
+            "clue_window_unwatched", "后窗那边没人守，或许留着一条退路。"
+        )
         if location == "village_entrance":
-            text = "老槐树后传来巡夜的梆子声，村道上暂时没有别的动静。"
+            text = "巡夜的梆子声远远传来，村道上没有别的动静。"
         elif location == "butcher_shop":
-            text = "肉铺里传来剁骨声和赵大赵二的低声说笑，偶尔夹着赵屠不耐烦的咳嗽。"
+            text = "肉铺里传来剁骨声和赵大赵二的低声说笑。"
         else:
             scene = resolve_scene_state(self.repository, player_id, config)
             stage = self._threat_stage()
             if scene["zhaotu_zone"] == "dead":
-                text = "门外只剩下风声和远远的犬吠。"
+                text = "门外只剩风声和远远的犬吠。"
             elif scene["door_broken"] or stage in ("degrade_and_take", "violent_force"):
-                if stage == "violent_force":
-                    text = "赵屠就在屋里，刀鞘磕碰声从堂屋传来，赵大赵二守在破门旁。"
-                else:
-                    text = "破木门歪在一边，屋里传来赵屠不耐烦的一声哼。"
-            elif stage == "debt_collection":
-                text = "门外脚步声来回挪动，赵屠粗着嗓子骂了一句，门板跟着震了一下。"
-            elif stage == "humiliate_and_test":
-                text = "门边传来靴底碾过门槛的声音，赵屠不耐烦地哼了一声。"
+                text = (
+                    "赵屠在屋里磕着刀鞘，赵大赵二守在破门旁。"
+                    if stage == "violent_force"
+                    else "破木门歪在一边，屋里传来赵屠不耐烦的一声哼。"
+                )
+            elif stage in ("debt_collection", "humiliate_and_test"):
+                text = "门外脚步来回挪动，赵屠骂了一声，门板跟着震了一下。" + window_clue
+                newly_found = not self._flag(story, "clue_window_unwatched")
+                self._set_flag(story, "clue_window_unwatched", True)
             else:
-                text = "门外只剩下风声和远远的犬吠。"
+                text = "门外只剩风声和远远的犬吠。"
         pressure = self._delay_pressure_locked(player_id, story, config)
         return {
             "rule_text": text,
             "scene_text": pressure,
-            "state_changed": bool(pressure),
+            "state_changed": bool(pressure) or newly_found,
             "llm_narrate": False,
             "delay_acted": True,
         }
@@ -790,6 +808,7 @@ class StoryService:
 
     def _act_recall_soul_memory(self, player_id, story, config, params, seed):
         if self._unlock_fact(story, "zhaotu_rib_wound"):
+            self._set_flag(story, "clue_zhaotu_rib", True)
             text = (
                 "残魂在识海里猛地一撞，模糊的画面钉在赵屠挥拳那瞬："
                 "他左肋总下意识往里收，像是护着一处旧伤。画面一闪就断了。"
@@ -811,6 +830,7 @@ class StoryService:
         s = self._npc_data("npc_suwan")
         unlocked = self._unlock_fact(story, "suwan_blade")
         if unlocked:
+            self._set_flag(story, "clue_suwan_sleeve", True)
             text = "你借着搀扶的动作碰了碰她袖口，里面有一截硬物轮廓……像是剪药的短刃。"
             s["suspicion"] = _clamp(int(s.get("suspicion", 20)) + 5)
             self._save_npc_data("npc_suwan", s)
@@ -860,7 +880,9 @@ class StoryService:
         self._save_npc_data("npc_zhaotu", z)
         stage_line = config["zhaotu"]["stage_lines"].get(new_stage, "")
         if enters_inside:
-            text = f"破木门被一脚踹开，赵屠带着赵大、赵二闯了进来：{stage_line}"
+            door_lines = config["zhaotu"].get("door_pressure") or []
+            breach = door_lines[-1] if door_lines else "破木门被一脚踹开，赵屠带着赵大、赵二闯了进来"
+            text = f"{breach} {stage_line}"
         elif new_stage in INSIDE_STAGES:
             text = f"赵屠在屋里脸色一沉：{stage_line}"
         else:
@@ -877,8 +899,24 @@ class StoryService:
         event = self._emit("zhaotu_escalate", payload, player_id=player_id)
         return text, event
 
+    def _emit_pressure_warning(self, payload: dict, player_id: str | None = None):
+        """同一条门外/屋内压迫文案不连续重复发射。"""
+        latest = self.repository.latest_event_id() or 0
+        if latest > 0:
+            events = self.repository.list_events(before=latest + 1, limit=12)
+            for event in reversed(events):
+                if event.type == "zhaotu_warning" and str((event.payload or {}).get("text") or "") == payload.get("text"):
+                    return None
+        return self._emit("zhaotu_warning", payload, player_id=player_id)
+
+    def _pressure_text(self, config: dict, key: str, count: int, fallback: str) -> str:
+        texts = config["zhaotu"].get(key) or []
+        if not texts:
+            return fallback
+        return texts[min(max(0, count - 1), len(texts) - 1)]
+
     def _delay_pressure_locked(self, player_id: str, story: dict, config: dict) -> str:
-        """土屋威胁阶段的拖延压迫：首次警告，第二次升级阶段；破门后只发屋内警告。"""
+        """土屋真实倒计时：门外最多 2 次递进拖延，第 3 次破门入屋；入屋后短回合逼签/拉人。"""
         if story.get("ending"):
             return ""
         if story.get("location", "home") != "home":
@@ -895,33 +933,61 @@ class StoryService:
             or stage in INSIDE_STAGES
             or self._get_world_flag("home_taken")
         )
-        if count < 2:
+        if door_broken:
+            if count <= 2:
+                self._set_flag(story, "delay_turns", count)
+                text = self._pressure_text(
+                    config, "inside_pressure", count,
+                    "赵屠在屋里把刀鞘往桌上一磕：「别磨蹭，出来回话！」",
+                )
+                self._emit_pressure_warning(
+                    {"npc_id": "npc_zhaotu", "stage": stage, "text": text, "reason": "linger"},
+                    player_id=None,
+                )
+                return text
+            self._set_flag(story, "delay_turns", 0)
+            esc = config["zhaotu"]["yield_escalation"].get("degrade_and_take")
+            if not esc:
+                return ""
+            new_stage, aggression_add, suspicion_add = esc
+            text, _event = self._apply_zhaotu_stage(
+                story, z, config, new_stage, "linger",
+                aggression_add=aggression_add, suspicion_add=suspicion_add,
+            )
+            s = self._npc_data("npc_suwan")
+            s["fear"] = _clamp(int(s.get("fear", 70)) + 10)
+            plan_texts = self._update_suwan_plan(s, z, story)
+            self._save_npc_data("npc_suwan", s)
+            if plan_texts:
+                self._emit(
+                    "suwan_state",
+                    {"npc_id": "npc_suwan", "plan": s.get("plan"), "text": plan_texts[0]},
+                    player_id=None,
+                )
+                text += " " + plan_texts[0]
+            return text
+
+        if count <= 2:
             self._set_flag(story, "delay_turns", count)
             z["patience"] = max(1, int(z.get("patience", 3)) - 1)
             self._save_npc_data("npc_zhaotu", z)
-            if door_broken:
-                text = "赵屠在屋里把刀鞘往桌上一磕：「别磨蹭，出来回话！」"
-            else:
-                text = "赵屠又踹了一脚门板：「还在里头嘀咕？滚出来！」"
-            self._emit(
-                "zhaotu_warning",
+            text = self._pressure_text(
+                config, "door_pressure", count,
+                "赵屠又踹了一脚门板：「还在里头嘀咕？滚出来！」",
+            )
+            self._emit_pressure_warning(
                 {"npc_id": "npc_zhaotu", "stage": stage, "text": text, "reason": "linger"},
                 player_id=None,
             )
             return text
+
+        # 第 3 次拖延：门板塌开，赵屠带人进屋，直接进入屋内阶段，不再停在门外复读
         self._set_flag(story, "delay_turns", 0)
-        esc = config["zhaotu"]["yield_escalation"].get(stage)
-        if not esc:
-            return ""
-        new_stage, aggression_add, suspicion_add = esc
+        z["patience"] = 0
+        self._save_npc_data("npc_zhaotu", z)
         text, _event = self._apply_zhaotu_stage(
-            story,
-            z,
-            config,
-            new_stage,
-            "linger",
-            aggression_add=aggression_add,
-            suspicion_add=suspicion_add,
+            story, z, config, "degrade_and_take", "linger",
+            aggression_add=15, suspicion_add=15,
         )
         s = self._npc_data("npc_suwan")
         s["fear"] = _clamp(int(s.get("fear", 70)) + 10)
@@ -933,7 +999,7 @@ class StoryService:
                 {"npc_id": "npc_suwan", "plan": s.get("plan"), "text": plan_texts[0]},
                 player_id=None,
             )
-            text += plan_texts[0]
+            text += " " + plan_texts[0]
         return text
 
     def apply_delay_pressure(
@@ -953,6 +1019,60 @@ class StoryService:
                     story["last_seen_event_id"] = latest_event
                     self._save_story(story)
             return text
+
+    def apply_identity_doubt(
+        self, player_id: str, npc_id: str, message: str
+    ) -> ActionResultDTO | None:
+        """玩家质疑/否认原主身份的规则后果：苏晚怀疑、残魂关系碎片、赵屠更嚣张。"""
+        if not is_identity_doubt(message):
+            return None
+        with self.repository.transaction():
+            story = self._ensure_player(player_id)
+            if story is None or story.get("ending"):
+                return None
+            config = self._config()
+            doubt = config["zhaotu"].get("identity_doubt", {})
+            texts: list[str] = []
+            if npc_id == "npc_suwan":
+                s = self._npc_data("npc_suwan")
+                s["suspicion"] = _clamp(int(s.get("suspicion", 20)) + 10)
+                s["trust"] = _clamp(int(s.get("trust", 60)) - 5)
+                z = self._npc_data("npc_zhaotu")
+                plan_texts = self._update_suwan_plan(s, z, story)
+                self._save_npc_data("npc_suwan", s)
+                texts.append(doubt.get("suwan", "苏晚后退半步，手护住袖口，惊疑地盯着你。"))
+                memory_text = doubt.get(
+                    "soul_memory",
+                    "残魂猛地一撞：她是苏晚，你刚过门的妻；门外是昨天打死你的赵屠。",
+                )
+                texts.append(memory_text)
+                self._emit(
+                    "soul_echo",
+                    {"player_id": player_id, "text": memory_text},
+                    player_id=player_id,
+                )
+                if plan_texts:
+                    self._emit(
+                        "suwan_state",
+                        {"npc_id": "npc_suwan", "plan": s.get("plan"), "text": plan_texts[0]},
+                        player_id=None,
+                    )
+            else:
+                texts.append(
+                    doubt.get("other", "对方脚步一顿，眼神里多了几分戒备，没再把你当成原来的陈平。")
+                )
+            scene = resolve_scene_state(self.repository, player_id, config)
+            if npc_id != "npc_zhaotu" and scene["zhaotu_zone"] in ("outside", "inside"):
+                texts.append(doubt.get("zhaotu", "门外赵屠嗤笑一声：「装什么傻？」"))
+            self._save_story(story)
+            text = " ".join(texts)
+            return ActionResultDTO(
+                intent="identity_doubt",
+                label="身份质疑",
+                text=text,
+                brief=text,
+                state_changed=True,
+            )
 
     def _act_hide_deed(self, player_id, story, config, params, seed):
         if not self._has_item(player_id, "item_land_deed"):
@@ -1815,7 +1935,7 @@ class StoryService:
         speaker_id = dto.speaker_npc_id or "npc_zhaotu"
         npc = self.repository.get_npc(speaker_id)
         if npc is None:
-            dto.reply = dto.rule_text
+            dto.reply = dto.rule_text or FALLBACK_REPLY
             dto.source = "template"
             return
         relation = self.repository.get_relation(story["player_id"], speaker_id)
@@ -1854,8 +1974,9 @@ class StoryService:
             )
             dto.source = "fallback"
             return
-        dto.reply = filtered
-        dto.source = getattr(self.narrator, "source", "llm")
+        dto.reply = filtered or FALLBACK_REPLY
+        source = getattr(self.narrator, "source", "llm")
+        dto.source = "template" if source == "stub" else source
 
     @staticmethod
     def _ambient_hint(
@@ -2083,10 +2204,15 @@ class StoryService:
 
         stage = z.get("stage", "debt_collection")
         patience = int(z.get("patience", 3))
+        scene_for_hint = resolve_scene_state(self.repository, player_id, config)
+        door_broken_view = bool(scene_for_hint["door_broken"])
         if alive_zhaotu:
             pressure_line = config["zhaotu"]["stage_lines"].get(stage, "")
             stage_label = config["zhaotu"]["stage_labels"].get(stage, "")
-            patience_line = "他还能压着性子听你说话。" if patience >= 2 else "他的耐心快耗尽了。"
+            if door_broken_view or scene_for_hint["zhaotu_zone"] == "inside":
+                patience_line = "赵屠已经闯进屋里，再拖他就要拉人了。"
+            else:
+                patience_line = "他还能压着性子听你说话。" if patience >= 2 else "他的耐心快耗尽了。"
         else:
             stage = "dead_or_retreat"
             stage_label = config["zhaotu"]["stage_labels"].get(stage, "赵屠已死")
@@ -2096,16 +2222,22 @@ class StoryService:
             story.get("ending") == "zhaotu_defeated"
             and self._flag(story, "zhaotu_dead_by_other")
         )
-        scene_for_hint = resolve_scene_state(self.repository, player_id, config)
+        if door_broken_view or scene_for_hint["zhaotu_zone"] == "inside":
+            scene_scope = "屋里"
+        elif loc_id == "home" and alive_zhaotu:
+            scene_scope = "门外"
+        else:
+            scene_scope = scene_for_hint["location"]
         dilemma = StoryDilemmaDTO(
             stage=stage,
             stage_label=stage_label,
             pressure_line=pressure_line,
             patience_line=patience_line,
             hint=self._ambient_hint(
-                loc_id, stage, patience, alive_zhaotu, door_broken=scene_for_hint["door_broken"]
+                loc_id, stage, patience, alive_zhaotu, door_broken=door_broken_view
             ),
             window_open=bool(not story.get("ending")) or possess_window,
+            scene_scope=scene_scope,
         )
 
         sync = int(story.get("soul_sync", 35))
@@ -2212,20 +2344,24 @@ class StoryService:
                 if patience > 1:
                     z["patience"] = patience - 1
                     if z["patience"] == 1:
-                        event = self._emit(
-                            "zhaotu_warning",
+                        warning_text = self._pressure_text(
+                            config, "door_pressure", 3,
+                            "赵屠的耐心只剩最后一分了，再没有动作他就要变本加厉。",
+                        )
+                        event = self._emit_pressure_warning(
                             {
                                 "npc_id": "npc_zhaotu",
                                 "stage": stage,
-                                "text": "赵屠的耐心只剩最后一分了，再没有动作他就要变本加厉。",
+                                "text": warning_text,
                                 "tick_seq": tick_seq,
                             },
                         )
-                        changed.append(event)
+                        if event is not None:
+                            changed.append(event)
                 else:
                     esc = config["zhaotu"]["yield_escalation"].get(stage)
                     if esc:
-                        new_stage, aggression_add, _ = esc
+                        new_stage, aggression_add, suspicion_add = esc
                         text, event = self._apply_zhaotu_stage(
                             None,
                             z,
@@ -2233,6 +2369,7 @@ class StoryService:
                             new_stage,
                             "patience_expired",
                             aggression_add=aggression_add,
+                            suspicion_add=suspicion_add,
                             tick_seq=tick_seq,
                         )
                         changed.append(event)
