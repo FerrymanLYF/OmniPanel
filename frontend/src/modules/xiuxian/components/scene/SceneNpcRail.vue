@@ -9,9 +9,10 @@ const props = defineProps({
   npcStage: { type: String, default: 'none' },
   npcDetail: { type: Object, default: null },
   detailLoading: { type: Boolean, default: false },
+  busy: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['select-target'])
+const emit = defineEmits(['select-target', 'probe'])
 
 function isAlive(npc) {
   return !npc?.status || npc.status === 'alive'
@@ -78,6 +79,8 @@ function selectNpc(npc) {
       :stage="npcStage"
       :detail="npcDetail"
       :loading="detailLoading"
+      :busy="busy"
+      @probe="emit('probe')"
     />
   </div>
 </template>

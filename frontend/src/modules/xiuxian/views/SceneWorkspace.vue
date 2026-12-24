@@ -317,6 +317,19 @@ async function ensureSelectedNpcDetail() {
   }
 }
 
+async function refreshSelectedNpcDetail() {
+  const npc = selectedTarget.value
+  const pid = playerId.value
+  if (!npc || !pid || selectedTargetStage.value !== 'observed') return
+  try {
+    const result = await inspectNpc(pid, npc.id)
+    if (!result || pid !== playerId.value || npc.id !== selectedTargetId.value) return
+    observedDetails.value = { ...observedDetails.value, [npc.id]: result }
+  } catch {
+    // 静默刷新失败时保留旧缓存，避免打断时间线
+  }
+}
+
 function ensureSelection() {
   const list = npcs.value
   const current = list.find((npc) => npc.id === selectedTargetId.value)
@@ -765,6 +778,20 @@ function inspectSelected() {
   return performInspect(npc)
 }
 
+function probeSelected() {
+  if (pending.value) return
+  const npc = selectedTarget.value
+  if (!npc) {
+    setNotice('请先点选一位村民。', 'error')
+    return
+  }
+  return runStoryAction({
+    key: 'probe_npc_items',
+    params: { target_npc_id: npc.id },
+    label: `试探${npc.name}随身物品`,
+  })
+}
+
 async function sendTalk(text) {
   if (pending.value) return
   const content = String(text ?? '').trim()
@@ -910,10 +937,12 @@ async function runStoryAction(payload) {
     await nextTick()
     timelineRef.value?.scrollToLatest?.()
     await syncAfterAction()
+    await refreshSelectedNpcDetail()
   } catch (err) {
     if (pid === playerId.value) {
       setNotice(`行动未完成：${describeError(err)}`, 'error')
       await syncAfterAction()
+      await refreshSelectedNpcDetail()
     }
   } finally {
     if (pid === playerId.value) actionBusy.value = ''
@@ -1106,7 +1135,9 @@ onBeforeUnmount(() => {
           :npc-stage="selectedTargetStage"
           :npc-detail="selectedTargetDetail"
           :detail-loading="npcDetailLoading"
+          :busy="Boolean(actionBusy)"
           @select-target="selectTarget"
+          @probe="probeSelected"
         />
       </aside>
 

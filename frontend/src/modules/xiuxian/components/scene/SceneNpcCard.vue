@@ -6,7 +6,10 @@ const props = defineProps({
   stage: { type: String, default: 'none' },
   detail: { type: Object, default: null },
   loading: { type: Boolean, default: false },
+  busy: { type: Boolean, default: false },
 })
+
+const emit = defineEmits(['probe'])
 
 const name = computed(() => props.detail?.name || props.npc?.name || '')
 const action = computed(() => props.detail?.current_goal || props.npc?.current_goal || '')
@@ -26,13 +29,40 @@ const moodLabel = computed(() => {
   return ''
 })
 
-const appearanceRows = computed(() => {
-  const appearance = props.detail?.appearance || {}
-  const rows = []
-  if (appearance.attire) rows.push({ label: '着装', value: appearance.attire })
-  if (appearance.features) rows.push({ label: '神态', value: appearance.features })
-  return rows
+const featuresText = computed(() => String(props.detail?.appearance?.features || '').trim())
+
+const FALLBACK_BODY_SLOTS = [
+  { key: 'upper', label: '上身' },
+  { key: 'lower', label: '下身' },
+  { key: 'shoes', label: '鞋子' },
+  { key: 'hand', label: '手里' },
+  { key: 'carry', label: '随身' },
+]
+
+const bodySlots = computed(() => {
+  const raw = props.detail?.body
+  if (Array.isArray(raw) && raw.length) {
+    return raw.map((slot) => ({
+      key: String(slot?.key || ''),
+      label: String(slot?.label || ''),
+      items: Array.isArray(slot?.items)
+        ? slot.items.map((item) => ({
+            key: String(item?.key || ''),
+            name: String(item?.name || ''),
+            description: String(item?.description || ''),
+            concealed: Boolean(item?.concealed),
+            quantity: Number(item?.quantity) || 1,
+            source: String(item?.source || 'content'),
+          }))
+        : [],
+    }))
+  }
+  return FALLBACK_BODY_SLOTS.map((slot) => ({ ...slot, items: [] }))
 })
+
+const canProbe = computed(
+  () => props.stage === 'observed' && Boolean(props.detail) && props.detail?.status === 'alive',
+)
 
 const visibleTraits = computed(() => {
   const hints = props.detail?.story_hints
@@ -60,20 +90,52 @@ const attitudeText = computed(() => props.detail?.attitude || '')
 
         <p v-if="action" class="scene-npc-action">正在{{ action }}。</p>
 
-        <div v-if="moodLabel" class="scene-npc-group">
+        <div v-if="moodLabel || featuresText" class="scene-npc-group">
           <span class="scene-npc-group-label">状态</span>
-          <div class="scene-npc-row">
+          <div v-if="moodLabel" class="scene-npc-row">
             <span class="scene-npc-row-label">神态</span>
             <span class="scene-npc-row-value">{{ moodLabel }}</span>
           </div>
+          <div v-if="featuresText" class="scene-npc-row">
+            <span class="scene-npc-row-label">神情</span>
+            <span class="scene-npc-row-value">{{ featuresText }}</span>
+          </div>
         </div>
 
-        <div v-if="appearanceRows.length" class="scene-npc-group">
-          <span class="scene-npc-group-label">形貌</span>
-          <div v-for="row in appearanceRows" :key="row.label" class="scene-npc-row">
-            <span class="scene-npc-row-label">{{ row.label }}</span>
-            <span class="scene-npc-row-value">{{ row.value }}</span>
+        <div class="scene-npc-group">
+          <span class="scene-npc-group-label">身上</span>
+          <div class="scene-npc-body-list">
+            <div v-for="slot in bodySlots" :key="slot.key" class="scene-npc-row scene-npc-body-row">
+              <span class="scene-npc-row-label">{{ slot.label }}</span>
+              <div class="scene-npc-body-items">
+                <template v-if="slot.items.length">
+                  <div
+                    v-for="item in slot.items"
+                    :key="item.key || item.name"
+                    class="scene-npc-body-item"
+                  >
+                    <div class="scene-npc-body-item-head">
+                      <span class="scene-npc-item-name">{{ item.name }}</span>
+                      <span v-if="item.quantity > 1" class="scene-npc-item-qty">×{{ item.quantity }}</span>
+                      <span v-if="item.concealed" class="scene-npc-item-tag">藏</span>
+                    </div>
+                    <span v-if="item.description" class="scene-npc-item-desc">{{ item.description }}</span>
+                  </div>
+                </template>
+                <span v-else class="scene-npc-body-unknown">看不清</span>
+              </div>
+            </div>
           </div>
+          <p class="scene-npc-body-note">只列你已看见或已经知道的东西。</p>
+          <button
+            v-if="canProbe"
+            class="scene-npc-probe-btn"
+            type="button"
+            :disabled="busy || loading"
+            @click="emit('probe')"
+          >
+            试探随身物品
+          </button>
         </div>
 
         <div v-if="visibleTraits.length" class="scene-npc-group">
@@ -112,6 +174,7 @@ const attitudeText = computed(() => props.detail?.attitude || '')
           </div>
         </div>
         <p class="scene-npc-action">正在{{ action || '近旁站着' }}。</p>
+        <p class="scene-npc-muted scene-npc-met-hint">细看观察后，能看到对方身上的物件。</p>
       </div>
     </template>
 
