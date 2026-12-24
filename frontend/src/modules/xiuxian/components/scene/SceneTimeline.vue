@@ -79,7 +79,11 @@ defineExpose({ reset, scrollToLatest })
         v-for="entry in entries"
         :key="entry.id"
         class="scene-entry"
-        :class="[`is-${entry.kind}`, entry.variant ? `is-${entry.variant}` : '']"
+        :class="[
+          `is-${entry.kind}`,
+          entry.variant ? `is-${entry.variant}` : '',
+          entry.kind === 'environment' && entry.scope === '屋里' ? 'is-inside' : '',
+        ]"
       >
         <span v-if="entry.kind === 'npc' && entry.speaker" class="scene-speaker">{{ entry.speaker }}</span>
         <span v-else-if="entry.kind === 'environment'" class="scene-env-scope">【{{ entry.scope || '近处' }}】</span>

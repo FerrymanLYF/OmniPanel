@@ -42,6 +42,7 @@ const MAX_POLL_BACKOFF = 30000
 const INITIAL_EVENT_LIMIT = 40
 const MAX_STORY = 200
 const MAX_TALK_LENGTH = 200
+const MAX_LOCAL_BLOCKS = 4
 
 const players = ref([])
 const playerId = ref('')
@@ -196,8 +197,24 @@ function makeLocalEntry(kind, text, speaker = '', variant = '', extra = {}) {
 function appendEnvironmentEntry(list, sceneText) {
   const text = typeof sceneText === 'string' ? sceneText.trim() : ''
   if (!text) return
+  if (list[list.length - 1]?.text === text) return
   const scope = sceneEnvironmentScope(storyView.value)
   list.push(makeLocalEntry('environment', text, '', 'pressure', { scope }))
+}
+
+function pushStoryEntries(entries) {
+  const limited = Array.isArray(entries) ? entries.slice(0, MAX_LOCAL_BLOCKS) : []
+  let lastText = story.value.length ? story.value[story.value.length - 1]?.text || '' : ''
+  const deduped = []
+  for (const entry of limited) {
+    const text = typeof entry?.text === 'string' ? entry.text.trim() : ''
+    if (!text || text === lastText) continue
+    lastText = text
+    deduped.push(entry)
+  }
+  if (!deduped.length) return 0
+  story.value = [...story.value, ...deduped].slice(-MAX_STORY)
+  return deduped.length
 }
 
 function resetStoryState() {
@@ -228,8 +245,7 @@ function appendOfflineSummary(view) {
   if (!lines.length) return 0
   offlineSummary.value = lines
   const entries = lines.map((line) => makeLocalEntry('world', line, '', 'offline'))
-  story.value = [...story.value, ...entries].slice(-MAX_STORY)
-  return entries.length
+  return pushStoryEntries(entries)
 }
 
 async function ensureOpeningAck(pid, view) {
@@ -316,8 +332,7 @@ function appendVisibleEvents(events) {
   if (!unseen.length) return 0
 
   const entries = buildEventEntries(unseen, npcMap.value)
-  if (entries.length) story.value = [...story.value, ...entries].slice(-MAX_STORY)
-  return entries.length
+  return pushStoryEntries(entries)
 }
 
 async function refreshLiveState(pid) {
@@ -707,7 +722,7 @@ async function performInspect(npc) {
       previousObservation,
       nextObservation,
     })
-    story.value = [...story.value, makeLocalEntry('inspect', text)].slice(-MAX_STORY)
+    pushStoryEntries([makeLocalEntry('inspect', text)])
     await refreshStory(pid)
     await nextTick()
     timelineRef.value?.scrollToLatest?.()
@@ -789,15 +804,22 @@ async function sendTalk(text) {
     const sceneText =
       typeof result?.scene_text === 'string' ? result.scene_text.trim() : ''
     const localEntries = [makeLocalEntry('action', content)]
-    if (actionText) {
-      localEntries.push(makeLocalEntry('world', actionText, '', 'rule'))
-    }
-    if (reply && reply !== actionText) {
-      localEntries.push(
-        makeLocalEntry('npc', reply, npc.name, npc.name === '赵屠' ? 'zhao' : ''),
-      )
+    if (actionText && actionText === reply) {
+      localEntries.push(makeLocalEntry('world', reply, '', 'rule'))
+    } else {
+      if (actionText) {
+        localEntries.push(makeLocalEntry('world', actionText, '', 'rule'))
+      }
+      if (reply) {
+        localEntries.push(
+          makeLocalEntry('npc', reply, npc.name, npc.name === '赵屠' ? 'zhao' : ''),
+        )
+      }
     }
     appendEnvironmentEntry(localEntries, sceneText)
+    if (!actionText && !reply && !sceneText) {
+      localEntries.push(makeLocalEntry('world', '屋里一静，这句话没得到回应。', '', 'rule'))
+    }
     if (!actionText && !sceneText) {
       const delta = Number(result?.relation_delta) || 0
       if (delta > 0) {
@@ -806,7 +828,7 @@ async function sendTalk(text) {
         localEntries.push(makeLocalEntry('world', `${npc.name}对你冷淡了几分。`))
       }
     }
-    story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
+    pushStoryEntries(localEntries)
     draft.value = ''
     talkAttempt = null
     clearNotice()
@@ -845,21 +867,26 @@ async function runStoryAction(payload) {
     if (typeof payload?.label === 'string' && payload.label.trim()) {
       localEntries.push(makeLocalEntry('action', payload.label.trim()))
     }
-    if (ruleText) {
+    if (ruleText && ruleText === reply) {
       localEntries.push(makeLocalEntry('world', ruleText, '', 'rule'))
-    }
-    if (reply && reply !== ruleText) {
-      const speaker = actorName(result?.speaker_npc_id)
-      localEntries.push(
-        makeLocalEntry('npc', reply, speaker, speaker === '赵屠' ? 'zhao' : ''),
-      )
+    } else {
+      if (ruleText) {
+        localEntries.push(makeLocalEntry('world', ruleText, '', 'rule'))
+      }
+      if (reply) {
+        const speaker = actorName(result?.speaker_npc_id)
+        localEntries.push(
+          makeLocalEntry('npc', reply, speaker, speaker === '赵屠' ? 'zhao' : ''),
+        )
+      }
     }
     appendEnvironmentEntry(localEntries, sceneText)
-    if (localEntries.length) {
-      story.value = [...story.value, ...localEntries].slice(-MAX_STORY)
+    if (!ruleText && !reply && !sceneText) {
+      localEntries.push(makeLocalEntry('world', '你试探了一下，局面暂时没有变化。', '', 'rule'))
     }
-    if (result?.ok === false && ruleText) {
-      setNotice(ruleText, 'error')
+    pushStoryEntries(localEntries)
+    if (result?.ok === false && !ruleText && !reply && !sceneText) {
+      setNotice('这次没能成，换个做法再试。', 'error')
     }
     await nextTick()
     timelineRef.value?.scrollToLatest?.()

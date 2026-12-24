@@ -49,7 +49,9 @@ export function scenePressureLabel(storyView) {
   const prefix = LOCATION_PREFIX[locationId] || '门外'
   if (stage === 'debt_collection') {
     const patienceLine = asText(storyView.dilemma?.patience_line)
-    if (patienceLine.includes('耗尽')) return `${prefix}：赵屠快要失去耐心`
+    if (patienceLine.includes('耗尽') || patienceLine.includes('快耗尽')) {
+      return `${prefix}：赵屠快要失去耐心`
+    }
     return `${prefix}：赵屠正在逼近`
   }
   if (stage === 'humiliate_and_test') return '赵屠已进屋逼债'
@@ -61,6 +63,8 @@ export function scenePressureLabel(storyView) {
 }
 
 export function sceneEnvironmentScope(storyView) {
+  const scope = asText(storyView?.dilemma?.scene_scope)
+  if (scope) return scope
   const locationId = storyView?.location?.id || 'home'
   return LOCATION_PREFIX[locationId] || '近处'
 }

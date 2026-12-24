@@ -4,6 +4,7 @@ const HIDDEN_TYPES = new Set(['events_pruned'])
 const LOCAL_ECHO_TYPES = new Set([
   'talk',
   'talk_action',
+  'player_move',
   'quest_accept',
   'quest_progress',
   'quest_complete',
@@ -16,7 +17,6 @@ const STORY_INTERNAL_TYPES = new Set([
   'soul_backlash',
   'zhaotu_warning',
   'zhaotu_escalate',
-  'face_slap',
   'shibo_stance',
   'suwan_state',
   'suwan_strike',
@@ -78,7 +78,6 @@ const TYPE_LABELS = {
 }
 
 const TRADE_LABELS = { buy: '买入', sell: '卖出', gift: '赠予' }
-const POSSESSION_LABELS = { native: '原生', takeover: '接管', proxy: '代管', remnant: '残魂' }
 const COMBAT_RESULT_LABELS = { fled: '脱身', player_win: '胜利', npc_win: '落败' }
 
 function asText(value, fallback = '') {
@@ -110,7 +109,7 @@ function npcName(payload, npcMap) {
 
 function withQuantity(label, quantity) {
   const count = asNumber(quantity)
-  return count === null ? label : `${label} ×${count}`
+  return count === null || count === 1 ? label : `${label} ×${count}`
 }
 
 function signed(value) {
@@ -264,13 +263,8 @@ function describeEvent(event, npcMap) {
       }
     }
 
-    case 'cultivate': {
-      const gained = asNumber(payload.gained)
-      const current = asNumber(payload.cultivation)
-      const gainText = gained === null ? '' : `，修为 +${gained}`
-      const currentText = current === null ? '' : `（当前 ${current}）`
-      return { kind: 'world', text: `你吐纳修炼${gainText}${currentText}。` }
-    }
+    case 'cultivate':
+      return { kind: 'world', text: '你吐纳调息，静了一会儿。' }
 
     case 'breakthrough':
       return {
@@ -278,69 +272,47 @@ function describeEvent(event, npcMap) {
         text: `你成功突破，境界提升至${asText(payload.to_realm, '新的境界')}。`,
       }
 
-    case 'breakthrough_fail': {
-      const penalty = asNumber(payload.penalty)
-      return {
-        kind: 'world',
-        text: `突破未成${penalty === null ? '' : `，修为 -${penalty}`}。`,
-      }
-    }
+    case 'breakthrough_fail':
+      return { kind: 'world', text: '气息一滞，这次突破没能成。' }
 
     case 'golden_finger':
       return { kind: 'world', text: `你觉醒了金手指「${asText(payload.name, '未知')}」。` }
 
     case 'inventory_gain': {
       const item = asText(payload.name) || asText(payload.item_id, '物品')
-      const total = asNumber(payload.total)
-      return {
-        kind: 'world',
-        text: `你获得${withQuantity(item, payload.quantity)}${total === null ? '' : `（共 ${total}）`}。`,
-      }
+      return { kind: 'world', text: `你获得${withQuantity(item, payload.quantity)}。` }
     }
 
-    case 'inventory_use': {
-      const hp = asNumber(payload.hp)
+    case 'inventory_use':
       return {
         kind: 'world',
-        text: `你使用了${withQuantity(asText(payload.item_id, '物品'), payload.quantity)}${hp === null ? '' : `，当前气血 ${hp}`}。`,
+        text: `你使用了${withQuantity(asText(payload.item_id, '物品'), payload.quantity)}。`,
       }
-    }
 
-    case 'inventory_drop': {
-      const remaining = asNumber(payload.remaining)
+    case 'inventory_drop':
       return {
         kind: 'world',
-        text: `你丢弃了${withQuantity(asText(payload.item_id, '物品'), payload.quantity)}${remaining === null ? '' : `，剩余 ${remaining}`}。`,
+        text: `你丢弃了${withQuantity(asText(payload.item_id, '物品'), payload.quantity)}。`,
       }
-    }
 
     case 'trade': {
       const item = asText(payload.item_id, '物品')
       const direction = asText(payload.direction)
       if (direction === 'gift') {
-        const relation = asNumber(payload.relation_value)
-        return {
-          kind: 'world',
-          text: `你将${withQuantity(item, payload.quantity)}赠予${name}${relation === null ? '' : `，关系值 ${relation}`}。`,
-        }
+        return { kind: 'world', text: `你将${withQuantity(item, payload.quantity)}赠予${name}。` }
       }
-      const stones = asNumber(payload.spirit_stones)
       const action = TRADE_LABELS[direction] || asText(direction, '交易')
       return {
         kind: 'world',
-        text: `你向${name}${action}${withQuantity(item, payload.quantity)}${stones === null ? '' : `，灵石余额 ${stones}`}。`,
+        text: `你向${name}${action}${withQuantity(item, payload.quantity)}。`,
       }
     }
 
     case 'quest_accept':
       return { kind: 'world', text: `你接取了任务「${asText(payload.name) || asText(payload.quest_id, '未命名')}」。` }
 
-    case 'quest_progress': {
-      const progress = asNumber(payload.progress)
-      const target = asNumber(payload.target)
-      const ratio = progress !== null && target !== null ? ` ${progress}/${target}` : ''
-      return { kind: 'world', text: `任务「${asText(payload.quest_id, '未命名')}」进度${ratio}。` }
-    }
+    case 'quest_progress':
+      return { kind: 'world', text: `任务「${asText(payload.quest_id, '未命名')}」有了进展。` }
 
     case 'quest_complete':
       return { kind: 'world', text: `任务「${asText(payload.name) || asText(payload.quest_id, '未命名')}」完成。` }
@@ -378,11 +350,8 @@ function describeEvent(event, npcMap) {
       }
     }
 
-    case 'possession_advance': {
-      const from = POSSESSION_LABELS[payload.from_state] || asText(payload.from_state, '未知')
-      const to = POSSESSION_LABELS[payload.to_state] || asText(payload.to_state, '未知')
-      return { kind: 'world', text: `魂穿状态推进：${from} → ${to}。` }
-    }
+    case 'possession_advance':
+      return { kind: 'world', text: `你与${name}的牵连又深了一层。` }
 
     case 'possession_end':
       return { kind: 'world', text: `你结束了对${name}的魂穿，回归原生。` }
@@ -409,24 +378,14 @@ function describeEvent(event, npcMap) {
       }
     }
 
-    case 'face_slap': {
-      const text = asText(payload.text, '有人当众折了赵屠的面子。')
-      const tier = asNumber(payload.tier)
-      const multiplier = asNumber(payload.witness_multiplier)
-      const details = []
-      if (tier !== null) details.push(`第 ${tier} 层打脸`)
-      if (multiplier !== null) details.push(`见证 ×${multiplier}`)
+    case 'face_slap':
       return {
         kind: 'world',
-        text: details.length ? `${text}（${details.join(' · ')}）` : text,
+        text: asText(payload.text, '有人当众折了赵屠的面子。'),
       }
-    }
 
     default:
-      return {
-        kind: 'sys',
-        text: `世界动态：${TYPE_LABELS[event.type] || '出现一条未分类记录'}。`,
-      }
+      return { kind: 'sys', text: '' }
   }
 }
 
@@ -443,11 +402,13 @@ export function buildEventEntries(events = [], npcMap = {}, prefix = 'evt') {
     .slice()
     .sort((left, right) => (Number(left.id) || 0) - (Number(right.id) || 0))
 
-  return ordered.map((event, index) => ({
-    id: `${prefix}-${event.id ?? index}`,
-    kind: 'sys',
-    ...describeEvent(event, npcMap),
-  }))
+  return ordered
+    .map((event, index) => ({
+      id: `${prefix}-${event.id ?? index}`,
+      kind: 'sys',
+      ...describeEvent(event, npcMap),
+    }))
+    .filter((entry) => asText(entry.text))
 }
 
 export function buildWorldActivityEntries(events = [], npcMap = {}, prefix = 'wa') {
@@ -471,7 +432,11 @@ export function buildWorldActivityEntries(events = [], npcMap = {}, prefix = 'wa
   return entries
 }
 
-export function selectInitialEventEntries(entries = [], { maxSignificant = 8 } = {}) {
-  const kept = entries.filter((entry) => !entry.routine)
+const UNSORTED_PLACEHOLDER = '世界动态：出现一条未分类记录。'
+
+export function selectInitialEventEntries(entries = [], { maxSignificant = 6 } = {}) {
+  const kept = entries.filter(
+    (entry) => entry && !entry.routine && asText(entry.text) && entry.text !== UNSORTED_PLACEHOLDER,
+  )
   return maxSignificant >= 0 ? kept.slice(-maxSignificant) : kept
 }

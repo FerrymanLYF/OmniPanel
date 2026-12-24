@@ -640,10 +640,10 @@
 }
 
 .scene-entry {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   color: var(--scene-ink);
   font-size: 14.5px;
-  line-height: 1.8;
+  line-height: 1.75;
   overflow-wrap: anywhere;
 }
 
@@ -754,12 +754,22 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  padding: 9px 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(200, 107, 90, 0.28);
   border-left: 2px solid #b14f43;
+  border-radius: 3px;
   background: linear-gradient(90deg, rgba(200, 107, 90, 0.12), rgba(200, 107, 90, 0.03));
   color: #e3b3ab;
   font-size: 13.5px;
-  line-height: 1.8;
+  line-height: 1.75;
+}
+
+.scene-entry.is-environment.is-inside {
+  border-color: rgba(214, 96, 76, 0.55);
+  border-left-width: 3px;
+  background: linear-gradient(90deg, rgba(190, 68, 52, 0.22), rgba(190, 68, 52, 0.06));
+  box-shadow: inset 0 0 18px rgba(190, 68, 52, 0.08);
+  color: #f0c1b8;
 }
 
 .scene-entry.is-environment .scene-env-scope {
