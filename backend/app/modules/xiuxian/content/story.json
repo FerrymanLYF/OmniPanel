@@ -1,13 +1,31 @@
 {
   "scenario_version": "v3",
   "opening": [
-    { "id": "op_1", "kind": "narration", "text": "剧痛把你从黑暗里拽回来，后脑还压着半干的血。" },
+    { "id": "op_ego", "kind": "ego", "text": "你记得自己叫{ego_name}，前世是个{past_life}，性子{personality}。金手指：{golden_finger}。" },
+    { "id": "op_1", "kind": "narration", "text": "再睁眼，后脑像被砖砸过，喉咙里全是血腥味——这不是你的身体。你听见有人叫它「陈平」。" },
     { "id": "op_2", "kind": "speaker", "speaker": "苏晚", "text": "你……你刚才明明没气了……" },
     { "id": "op_3", "kind": "speaker", "speaker": "赵屠", "text": "死透了没有？死透了老子明天来收房收地，人我先带走。" },
     { "id": "op_4", "kind": "memory", "text": "踹门声、争辩声、后脑撞上桌角——最后是苏晚被拽开的手。" },
     { "id": "op_5", "kind": "memory", "text": "昨天赵屠带赵大赵二上门讨三十灵石，一脚把你踹翻，后脑撞上桌角——你就是这么断气的。" },
-    { "id": "op_6", "kind": "memory", "text": "苏晚是你刚过门不久的妻子；赵屠今天来，是要连本带利夺地、夺屋、夺人。屋里还留着你最后一点家底，具体藏在哪，记忆却糊了。" }
+    { "id": "op_6", "kind": "memory", "text": "苏晚是你刚过门不久的妻子；赵屠今天来，是要连本带利夺地、夺屋、夺人。屋里还留着你最后一点家底，具体藏在哪，记忆却糊了。" },
+    { "id": "op_shell", "kind": "memory", "text": "这具身体叫陈平，炼气一层，欠赵屠三十灵石，昨天刚被他打死。世人只认陈平，只有你自己知道你是{ego_name}。" }
   ],
+  "ego": {
+    "default": { "ego_name": "无名客", "past_life": "现代人", "personality": "谨慎", "golden_finger": "未觉醒" },
+    "entry_modes": [
+      { "key": "soul_possess", "label": "魂穿陈平", "enabled": true },
+      { "key": "body_arrive", "label": "身穿新角色（后续开放）", "enabled": false }
+    ],
+    "professions": [
+      { "key": "forensic", "label": "法医/猎户", "aliases": ["法医", "验尸", "仵作", "猎户", "猎人"], "look_line": "你下意识扫了一眼地面与伤口走向，像在查验什么。", "dialogue_hint": "习惯观察细节与痕迹" },
+      { "key": "medicine", "label": "医学生/药户", "aliases": ["医学生", "医生", "医", "药户", "药师", "护士"], "look_line": "你从气味和血色里分辨出几分伤势轻重，心里有了数。", "dialogue_hint": "对伤势与草药气味敏感" },
+      { "key": "modern", "label": "程序员/现代人", "aliases": ["程序员", "码农", "工程师", "现代人", "大学生", "白领", "会计"], "look_line": "你用近乎冷静的眼光把屋里的人和出口在心里过了一遍。", "dialogue_hint": "习惯推理、算账，对修仙常识陌生" },
+      { "key": "talker", "label": "销售/江湖客", "aliases": ["销售", "骗子", "江湖客", "商人", "跑业务"], "look_line": "你本能地打量起每个人的神色，揣摩谁的底线在哪儿。", "dialogue_hint": "话术活络，擅长试探人心" },
+      { "key": "other", "label": "其他", "aliases": [], "look_line": "你按自己的老习惯打量四周。", "dialogue_hint": "带着前世的见识" }
+    ],
+    "personalities": ["谨慎", "狠辣", "苟", "嘴硬", "冷静", "冲动"],
+    "golden_fingers": ["未觉醒", "绝境直觉", "过目不忘", "亡者回响", "铁骨"]
+  },
   "locations": [
     { "id": "home", "name": "破旧土屋", "description": "土屋里弥漫着血腥味，门外传来杂乱的脚步声。", "witness_weight": 0.3 },
     { "id": "village_entrance", "name": "村口", "description": "老槐树下，石伯按着旧柴刀守在村口。", "witness_weight": 1.5 },

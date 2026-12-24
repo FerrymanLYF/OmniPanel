@@ -13,6 +13,7 @@ from typing import Any
 
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.content_loader import load_story
+from app.modules.xiuxian.services.ego_service import context_block as ego_context_block
 from app.modules.xiuxian.services.llm_narrator import attitude_label
 
 SCENE_EVENT_TYPES = frozenset(
@@ -224,6 +225,7 @@ def build_dialogue_context(
     relation = repository.get_relation(player_id, npc_id)
     config = load_story()
     scene = resolve_scene_state(repository, player_id, config)
+    ego_block = ego_context_block(repository, player_id)
 
     present = any(person.get("name") == npc.name and person.get("where") != "不在场" for person in scene["people"])
     where = next(
@@ -273,6 +275,15 @@ def build_dialogue_context(
                 action_result is not None
                 and str(getattr(action_result, "intent", "")) == "identity_doubt"
             ),
+            "ego": {
+                "name": ego_block["ego_name"],
+                "past_life": ego_block["past_life"],
+                "personality": ego_block["personality"],
+                "golden_finger": ego_block["golden_finger"],
+                "profession_hint": ego_block["dialogue_hint"],
+            },
+            "deviation": ego_block["deviation"],
+            "deviation_band": ego_block["deviation_band"],
         },
         "scene": {
             "location_id": scene["location_id"],

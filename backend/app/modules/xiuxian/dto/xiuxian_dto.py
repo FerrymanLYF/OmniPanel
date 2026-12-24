@@ -308,6 +308,45 @@ class WorldResetResultDTO(BaseModel):
     tick_seq: int = 0
 
 
+class EgoProfileDTO(BaseModel):
+    ego_name: str
+    past_life: str
+    personality: str
+    golden_finger: str
+    entry_mode: str = "soul_possess"
+    extra: str = ""
+    skipped: bool = False
+
+
+class EgoOptionDTO(BaseModel):
+    key: str
+    label: str
+    enabled: bool = True
+
+
+class EgoOptionsDTO(BaseModel):
+    entry_modes: list[EgoOptionDTO] = Field(default_factory=list)
+    professions: list[EgoOptionDTO] = Field(default_factory=list)
+    personalities: list[str] = Field(default_factory=list)
+    golden_fingers: list[str] = Field(default_factory=list)
+
+
+class EgoViewDTO(BaseModel):
+    player_id: str
+    profile: EgoProfileDTO | None = None
+    options: EgoOptionsDTO
+
+
+class EgoUpdateRequestDTO(BaseModel):
+    ego_name: str = ""
+    past_life: str = ""
+    personality: str = ""
+    golden_finger: str = ""
+    entry_mode: str = "soul_possess"
+    extra: str = ""
+    skip: bool = False
+
+
 class DialogueDTO(BaseModel):
     id: int | None = None
     player_id: str

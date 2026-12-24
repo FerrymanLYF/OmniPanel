@@ -12,6 +12,7 @@ from app.modules.xiuxian.repositories.xiuxian_repository import SqliteXiuxianRep
 from app.modules.xiuxian.services.combat_service import CombatService
 from app.modules.xiuxian.services.cultivation_service import CultivationService
 from app.modules.xiuxian.services.death_service import DeathService
+from app.modules.xiuxian.services.ego_service import EgoService
 from app.modules.xiuxian.services.event_service import EventService
 from app.modules.xiuxian.services.inspect_service import InspectService
 from app.modules.xiuxian.services.inventory_service import InventoryService
@@ -129,6 +130,13 @@ def get_story_service() -> StoryService:
     )
     service.sync_content()
     return service
+
+
+@lru_cache(maxsize=1)
+def get_ego_service() -> EgoService:
+    """原我（灵魂）档案服务：确保默认玩家已种子后再读写建卡档案。"""
+    get_npc_service()
+    return EgoService(get_xiuxian_repository())
 
 
 @lru_cache(maxsize=1)

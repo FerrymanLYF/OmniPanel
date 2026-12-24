@@ -14,6 +14,7 @@ from app.core.container import (
     get_combat_service,
     get_cultivation_service,
     get_death_service,
+    get_ego_service,
     get_idempotency_service,
     get_inspect_service,
     get_inventory_service,
@@ -42,6 +43,8 @@ from app.modules.xiuxian.dto.xiuxian_dto import (
     DeadNpcDTO,
     DeathPoolDTO,
     DialogueDTO,
+    EgoUpdateRequestDTO,
+    EgoViewDTO,
     EventDTO,
     EventReplayDTO,
     InventoryDropRequestDTO,
@@ -84,6 +87,7 @@ from app.modules.xiuxian.services.cultivation_service import (
     CultivationService,
 )
 from app.modules.xiuxian.services.death_service import DeathService
+from app.modules.xiuxian.services.ego_service import EgoError, EgoService
 from app.modules.xiuxian.services.idempotency_service import (
     IdempotencyConflict,
     IdempotencyError,
@@ -318,6 +322,39 @@ def get_story(
     if view is None:
         raise HTTPException(status_code=404, detail="玩家不存在")
     return view
+
+
+@mvp_router.get(
+    "/ego/{player_id}",
+    response_model=EgoViewDTO,
+    summary="读取原我（灵魂）档案与建卡选项",
+)
+def get_ego(
+    player_id: str,
+    service: EgoService = Depends(get_ego_service),
+) -> EgoViewDTO:
+    view = service.get_view(player_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="玩家不存在")
+    return view
+
+
+@mvp_router.put(
+    "/ego/{player_id}",
+    response_model=EgoViewDTO,
+    summary="保存原我档案（首次建卡或跳过默认原我）",
+)
+def put_ego(
+    player_id: str,
+    payload: EgoUpdateRequestDTO,
+    service: EgoService = Depends(get_ego_service),
+) -> EgoViewDTO:
+    try:
+        return service.save_profile(player_id, payload)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="玩家不存在") from error
+    except EgoError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @mvp_router.post(

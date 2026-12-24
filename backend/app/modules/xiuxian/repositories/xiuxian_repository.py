@@ -128,6 +128,18 @@ CREATE TABLE IF NOT EXISTS story_npcs (
     data TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS player_ego (
+    player_id TEXT PRIMARY KEY,
+    ego_name TEXT NOT NULL DEFAULT '',
+    past_life TEXT NOT NULL DEFAULT '',
+    personality TEXT NOT NULL DEFAULT '',
+    golden_finger TEXT NOT NULL DEFAULT '',
+    entry_mode TEXT NOT NULL DEFAULT 'soul_possess',
+    extra TEXT NOT NULL DEFAULT '',
+    skipped INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -301,6 +313,8 @@ class XiuxianRepository(Protocol):
     def get_story_npc(self, npc_id: str) -> dict | None: ...
     def save_story_npc(self, npc_id: str, data: dict) -> None: ...
     def list_story_npcs(self) -> dict[str, dict]: ...
+    def get_player_ego(self, player_id: str) -> dict | None: ...
+    def save_player_ego(self, player_id: str, data: dict) -> None: ...
     def delete_npc_cascade(self, npc_id: str) -> None: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
     def get_idempotent(self, key: str) -> dict | None: ...
@@ -855,6 +869,60 @@ class SqliteXiuxianRepository:
                     int(data.get("last_action_tick", 0)),
                     int(data.get("last_seen_event_id", 0)),
                     data.get("updated_at") or _now(),
+                ),
+            )
+
+    def get_player_ego(self, player_id: str) -> dict | None:
+        with self._cursor() as connection:
+            row = connection.execute(
+                "SELECT * FROM player_ego WHERE player_id = ?", (player_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "player_id": row["player_id"],
+            "ego_name": row["ego_name"],
+            "past_life": row["past_life"],
+            "personality": row["personality"],
+            "golden_finger": row["golden_finger"],
+            "entry_mode": row["entry_mode"],
+            "extra": row["extra"],
+            "skipped": bool(row["skipped"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def save_player_ego(self, player_id: str, data: dict) -> None:
+        now = _now()
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT INTO player_ego (
+                    player_id, ego_name, past_life, personality, golden_finger,
+                    entry_mode, extra, skipped, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(player_id) DO UPDATE SET
+                    ego_name = excluded.ego_name,
+                    past_life = excluded.past_life,
+                    personality = excluded.personality,
+                    golden_finger = excluded.golden_finger,
+                    entry_mode = excluded.entry_mode,
+                    extra = excluded.extra,
+                    skipped = excluded.skipped,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    player_id,
+                    str(data.get("ego_name", "")),
+                    str(data.get("past_life", "")),
+                    str(data.get("personality", "")),
+                    str(data.get("golden_finger", "")),
+                    str(data.get("entry_mode", "soul_possess")),
+                    str(data.get("extra", "")),
+                    1 if data.get("skipped") else 0,
+                    str(data.get("created_at") or now),
+                    now,
                 ),
             )
 
@@ -1546,6 +1614,7 @@ class SqliteXiuxianRepository:
             "npc_observations",
             "story_players",
             "story_npcs",
+            "player_ego",
             "idempotency_keys",
             "items",
             "inventory",

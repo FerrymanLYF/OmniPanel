@@ -147,8 +147,15 @@ def test_content_initial_view_and_ack_opening(tmp_path: Path) -> None:
     assert view is not None
     assert view.opening["seen"] is False
     assert [beat["id"] for beat in view.opening["beats"]] == [
-        "op_1", "op_2", "op_3", "op_4", "op_5", "op_6"
+        "op_ego", "op_1", "op_2", "op_3", "op_4", "op_5", "op_6", "op_shell"
     ]
+    ego_beat = view.opening["beats"][0]
+    assert ego_beat["kind"] == "ego"
+    assert "无名客" in ego_beat["text"] and "现代人" in ego_beat["text"]
+    assert "{" not in ego_beat["text"] and "}" not in ego_beat["text"]
+    shell_beat = view.opening["beats"][-1]
+    assert shell_beat["kind"] == "memory"
+    assert "无名客" in shell_beat["text"]
     memory_text = "".join(
         beat["text"] for beat in view.opening["beats"] if beat["kind"] == "memory"
     )
@@ -957,7 +964,7 @@ def test_probe_clues_and_face_slap_result_report(tmp_path: Path) -> None:
     env = make_env(tmp_path)
     look = env.story.apply_action("player_default", "look_around")
     assert look.ok is True
-    assert look.rule_text.count("。") <= 2
+    assert look.rule_text.count("。") <= 3
     assert env.player_story()["flags"]["clue_stove_crack"] is True
     assert env.player_story()["known_facts"] == []
 

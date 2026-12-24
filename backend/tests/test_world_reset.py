@@ -103,7 +103,7 @@ def test_reset_clears_all_progress_and_rebuilds_v3_start(tmp_path: Path) -> None
     assert view is not None
     assert view.opening["seen"] is False
     assert [beat["id"] for beat in view.opening["beats"]] == [
-        "op_1", "op_2", "op_3", "op_4", "op_5", "op_6",
+        "op_ego", "op_1", "op_2", "op_3", "op_4", "op_5", "op_6", "op_shell",
     ]
     assert view.location.id == "home"
     assert view.known_facts == []

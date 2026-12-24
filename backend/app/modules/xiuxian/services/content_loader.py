@@ -536,6 +536,50 @@ def load_story() -> dict:
         raise ContentConfigError("内容配置 story.json 的 zhaotu.stages 应为数组")
     if not isinstance(payload["endings"], dict) or not payload["endings"]:
         raise ContentConfigError("内容配置 story.json 的 endings 应为非空对象")
+    ego = payload.get("ego")
+    if not isinstance(ego, dict):
+        raise ContentConfigError("内容配置 story.json 缺少 ego 对象")
+    ego_default = ego.get("default")
+    if not isinstance(ego_default, dict):
+        raise ContentConfigError("内容配置 story.json 的 ego.default 应为对象")
+    for field in ("ego_name", "past_life", "personality", "golden_finger"):
+        value = ego_default.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ContentConfigError(
+                f"内容配置 story.json 的 ego.default 缺少字符串字段 {field}"
+            )
+    entry_modes = _require_list("story.json", ego.get("entry_modes"))
+    if not any(
+        mode.get("key") == "soul_possess" and mode.get("enabled") is True
+        for mode in entry_modes
+    ):
+        raise ContentConfigError(
+            "内容配置 story.json 的 ego.entry_modes 必须包含已启用的 soul_possess"
+        )
+    for mode in entry_modes:
+        _require_str(mode, "key", "story.json", 0)
+        _require_str(mode, "label", "story.json", 0)
+    professions = _require_list("story.json", ego.get("professions"))
+    for index, profession in enumerate(professions):
+        _require_str(profession, "key", "story.json", index)
+        _require_str(profession, "label", "story.json", index)
+        _require_str(profession, "look_line", "story.json", index)
+        _require_str(profession, "dialogue_hint", "story.json", index)
+        if not isinstance(profession.get("aliases"), list) or any(
+            not isinstance(alias, str) or not alias.strip()
+            for alias in profession["aliases"]
+        ):
+            raise ContentConfigError(
+                f"内容配置 story.json 第 {index} 项职业 aliases 应为字符串数组"
+            )
+    for field in ("personalities", "golden_fingers"):
+        values = ego.get(field)
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or not value.strip() for value in values
+        ):
+            raise ContentConfigError(
+                f"内容配置 story.json 的 ego.{field} 应为非空字符串数组"
+            )
     return payload
 
 

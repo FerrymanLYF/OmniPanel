@@ -105,6 +105,21 @@ def _story_block(story_context: dict | None) -> str:
             )
         if player and player.get("identity_doubt"):
             lines.append("- 玩家刚否认认识你或质疑自己不是原主，必须按身份表现出惊疑与戒备，不得继续按原配/熟人剧本。")
+        ego = player.get("ego") if isinstance(player, dict) else None
+        if isinstance(ego, dict) and ego.get("name"):
+            lines.append(
+                f"- 你只知道眼前这具身体是{player_name}；你不知道他体内换了一个叫「{ego['name']}」的外来灵魂。"
+            )
+            lines.append(
+                f"- 玩家（灵魂）的背景：{ego['name']}，前世{ego.get('past_life', '未知')}，"
+                f"性格{ego.get('personality', '未知')}，金手指{ego.get('golden_finger', '未觉醒')}；"
+                "这些只是给你的导演信息，NPC 绝不能说出或点破魂穿。"
+            )
+            if player.get("deviation_band"):
+                lines.append(
+                    f"- 玩家目前表现偏离原主：{player.get('deviation_band')}"
+                    "（低=正常，中=起疑，高=强烈怀疑，但 NPC 只能通过语气/试探表现，不能直接断言被夺舍）。"
+                )
         if speaker:
             lines.append(f"- 你此刻的位置：{speaker.get('where') or '不在玩家眼前'}")
             if speaker.get("present") is False:
@@ -206,6 +221,8 @@ def build_npc_prompt(
         "- 你的回应必须符合你的身份和当前正在做的事。\n"
         f"- 玩家角色就是{player_name}（原主身体，由外来魂穿控制）；NPC 只知道原主{player_name}，"
         "不知道魂穿，只觉得他言行可能反常。不要把玩家当成素不相识的外来修士。\n"
+        f"- 口头上仍把玩家叫「{player_name}」或按既定关系称呼；只有玩家自己说出前世职业/现代词汇时，"
+        "才可表现听不懂或困惑，不要主动提「灵魂」「穿越」「金手指」。\n"
         "- 以【当前场景（唯一可信事实）】为准：门已破、赵屠在屋里时，不得说赵屠在门外、"
         "踹门板或再次破门；不得重复已经发生过的动作。\n"
         "- 先直接回答玩家这次具体的话；如果玩家问你是谁或表现出失忆，按你与玩家的关系作出符合身份的反应"

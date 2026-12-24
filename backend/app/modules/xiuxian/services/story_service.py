@@ -38,6 +38,7 @@ from app.modules.xiuxian.services.dialogue_context import (
     build_dialogue_context,
     resolve_scene_state,
 )
+from app.modules.xiuxian.services.ego_service import profession_for
 from app.modules.xiuxian.services.llm_narrator import (
     FALLBACK_REPLY,
     attitude_label,
@@ -146,6 +147,41 @@ class StoryService:
     def _save_story(self, story: dict) -> None:
         story["updated_at"] = _now()
         self.repository.save_story_player(story["player_id"], story)
+
+    def _ego_profile(self, player_id: str) -> dict:
+        """读取原我档案；无档案时用默认原我兜底（不改库、不阻塞开局）。"""
+        default = dict(self._config()["ego"]["default"])
+        ego = self.repository.get_player_ego(player_id)
+        if ego is None:
+            return {**default, "entry_mode": "soul_possess", "extra": "", "skipped": True}
+        return {
+            "ego_name": ego.get("ego_name") or default["ego_name"],
+            "past_life": ego.get("past_life") or default["past_life"],
+            "personality": ego.get("personality") or default["personality"],
+            "golden_finger": ego.get("golden_finger") or default["golden_finger"],
+            "entry_mode": ego.get("entry_mode") or "soul_possess",
+            "extra": ego.get("extra") or "",
+            "skipped": bool(ego.get("skipped")),
+        }
+
+    def _render_opening_beats(self, config: dict, ego: dict) -> list[StoryBeatDTO]:
+        """按原我档案替换开场占位符（逐项 replace，避免正文花括号冲突）。"""
+        placeholders = (
+            ("{ego_name}", str(ego.get("ego_name", ""))),
+            ("{past_life}", str(ego.get("past_life", ""))),
+            ("{personality}", str(ego.get("personality", ""))),
+            ("{golden_finger}", str(ego.get("golden_finger", ""))),
+        )
+        beats: list[StoryBeatDTO] = []
+        for beat in config["opening"]:
+            data = dict(beat)
+            text = str(data.get("text", ""))
+            for placeholder, value in placeholders:
+                if placeholder in text:
+                    text = text.replace(placeholder, value)
+            data["text"] = text
+            beats.append(StoryBeatDTO(**data))
+        return beats
 
     def _npc_data(self, npc_id: str) -> dict:
         data = self.repository.get_story_npc(npc_id)
@@ -744,6 +780,9 @@ class StoryService:
             newly_found = not self._flag(story, "clue_stove_crack")
             self._set_flag(story, "surveyed_house", True)
             self._set_flag(story, "clue_stove_crack", True)
+        look_line = str(profession_for(self._ego_profile(player_id)).get("look_line", "") or "")
+        if look_line and look_line not in text:
+            text = text + look_line
         pressure = self._delay_pressure_locked(player_id, story, config)
         return {
             "rule_text": text,
@@ -1064,6 +1103,7 @@ class StoryService:
             scene = resolve_scene_state(self.repository, player_id, config)
             if npc_id != "npc_zhaotu" and scene["zhaotu_zone"] in ("outside", "inside"):
                 texts.append(doubt.get("zhaotu", "门外赵屠嗤笑一声：「装什么傻？」"))
+            story["deviation"] = _clamp(int(story.get("deviation", 0) or 0) + 10)
             self._save_story(story)
             text = " ".join(texts)
             return ActionResultDTO(
@@ -2266,7 +2306,8 @@ class StoryService:
                 summary=info.get("summary", ""),
             )
 
-        beats = [StoryBeatDTO(**beat) for beat in config["opening"]]
+        ego = self._ego_profile(player_id)
+        beats = self._render_opening_beats(config, ego)
         combat_view = None
         if self.combat_service is not None:
             try:
@@ -2299,6 +2340,11 @@ class StoryService:
                 "suwan": {"trust": s.get("trust"), "fear": s.get("fear"), "suspicion": s.get("suspicion"), "resolve": s.get("resolve"), "plan": s.get("plan")},
                 "shibo": {"stance": sh.get("stance"), "patrol_alert": sh.get("patrol_alert")},
                 "soul": {"sync": sync, "hostility": hostility, "deviation": story.get("deviation", 0)},
+                "ego": {
+                    "ego_name": ego.get("ego_name"),
+                    "past_life": ego.get("past_life"),
+                    "profession_key": profession_for(ego).get("key"),
+                },
                 "flags": story.get("flags", {}),
             },
         )
