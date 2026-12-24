@@ -7,12 +7,24 @@
 
 from __future__ import annotations
 
-from app.modules.xiuxian.dto.xiuxian_dto import InspectDTO
+from app.modules.xiuxian.dto.xiuxian_dto import (
+    InspectDTO,
+    NpcBodySlotDTO,
+    NpcCarryItemDTO,
+)
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
+from app.modules.xiuxian.services.content_loader import load_items, load_npcs
 from app.modules.xiuxian.services.death_service import DeathService
 from app.modules.xiuxian.services.llm_narrator import attitude_label
 
 APPEARANCE_KEYS = ("gender", "attire", "features")
+BODY_SLOTS = (
+    ("upper", "上身"),
+    ("lower", "下身"),
+    ("shoes", "鞋子"),
+    ("hand", "手里"),
+    ("carry", "随身"),
+)
 
 
 class InspectService:
@@ -84,6 +96,7 @@ class InspectService:
             attitude=attitude,
         )
         lines = [observation]
+        body = self._body_panel(player_id, npc_id)
 
         return InspectDTO(
             npc_id=npc.id,
@@ -106,7 +119,66 @@ class InspectService:
             observation=observation,
             mood_label=mood_label,
             lines=lines,
+            body=body,
         )
+
+    def _body_panel(self, player_id: str, npc_id: str) -> list[NpcBodySlotDTO]:
+        """按玩家认知投影 NPC 身上五槽位：明面物直接可见，隐藏物需已解锁或已发现。"""
+        story = self.repository.get_story_player(player_id) or {}
+        known_facts = set(story.get("known_facts") or [])
+        known_dynamic = self.repository.get_npc_item_knowledge(player_id, npc_id)
+
+        loadout: dict = {}
+        for entry in load_npcs():
+            if entry.get("id") == npc_id:
+                loadout = entry.get("loadout") or {}
+                break
+
+        items_by_id = {entry["id"]: entry for entry in load_items()}
+        dynamic_rows = self.repository.list_npc_items(npc_id)
+
+        slots: list[NpcBodySlotDTO] = []
+        for slot_key, label in BODY_SLOTS:
+            items: list[NpcCarryItemDTO] = []
+            for static_item in loadout.get(slot_key) or []:
+                tier = static_item.get("tier", "open")
+                concealed = tier == "concealed"
+                if concealed and static_item.get("requires") not in known_facts:
+                    continue
+                items.append(
+                    NpcCarryItemDTO(
+                        key=str(static_item.get("key", "")),
+                        name=str(static_item.get("name", "")),
+                        description=str(static_item.get("desc", "")),
+                        concealed=concealed,
+                        quantity=1,
+                        source="content",
+                    )
+                )
+            for row in dynamic_rows:
+                if row.get("slot", "carry") != slot_key:
+                    continue
+                meta = items_by_id.get(row["item_id"])
+                if meta is None:
+                    continue
+                concealed = bool(row.get("concealed"))
+                item_key = f"item:{row['id']}"
+                if concealed and row.get("giver_player_id") != player_id and (
+                    item_key not in known_dynamic
+                ):
+                    continue
+                items.append(
+                    NpcCarryItemDTO(
+                        key=item_key,
+                        name=str(meta.get("name", "")),
+                        description=str(meta.get("description", "")),
+                        concealed=concealed,
+                        quantity=int(row.get("quantity", 1)),
+                        source="gift",
+                    )
+                )
+            slots.append(NpcBodySlotDTO(key=slot_key, label=label, items=items))
+        return slots
 
     @classmethod
     def _observation_text(

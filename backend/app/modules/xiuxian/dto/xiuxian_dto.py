@@ -176,6 +176,25 @@ class TalkResultDTO(BaseModel):
     action_result: ActionResultDTO | None = None
 
 
+class NpcCarryItemDTO(BaseModel):
+    """NPC 身上一件玩家可见的物品（静态装束或动态持有物）。"""
+
+    key: str
+    name: str
+    description: str = ""
+    concealed: bool = False
+    quantity: int = 1
+    source: str = "content"  # content=静态装束/暗物, gift=动态持有物
+
+
+class NpcBodySlotDTO(BaseModel):
+    """NPC 身上一个固定槽位的可见物品列表；空列表表示「看不清」。"""
+
+    key: str
+    label: str
+    items: list[NpcCarryItemDTO] = Field(default_factory=list)
+
+
 class InspectDTO(BaseModel):
     """观察 NPC 的只读规则信息（不调用 LLM，禁止编造数据库外设定）。"""
 
@@ -199,6 +218,7 @@ class InspectDTO(BaseModel):
     observation: str = ""
     mood_label: str = ""
     lines: list[str] = Field(default_factory=list)
+    body: list[NpcBodySlotDTO] = Field(default_factory=list)
 
 
 class StoryBeatDTO(BaseModel):

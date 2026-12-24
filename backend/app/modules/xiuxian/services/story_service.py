@@ -29,6 +29,7 @@ from app.modules.xiuxian.models.xiuxian import InventoryEntry
 from app.modules.xiuxian.repositories.xiuxian_repository import XiuxianRepository
 from app.modules.xiuxian.services.content_loader import (
     load_death,
+    load_items,
     load_npcs,
     load_player,
     load_story,
@@ -619,6 +620,7 @@ class StoryService:
             "meditate": "打坐",
             "recall_soul_memory": "回忆原主旧伤",
             "probe_suwan_sleeve": "试探苏晚袖口",
+            "probe_npc_items": "试探随身物品",
             "hide_deed": "藏地契",
             "show_memory": "说起原主记忆",
             "protect_suwan": "护住苏晚",
@@ -880,6 +882,114 @@ class StoryService:
             "rule_text": text,
             "scene_text": pressure,
             "state_changed": unlocked or bool(pressure),
+            "llm_narrate": False,
+            "delay_acted": True,
+        }
+
+    def _present_npc_ids(self, story: dict, config: dict) -> list[str]:
+        """当前地点在场的 NPC id 列表；view() 与试探动作共用同一口径。"""
+        alive_zhaotu = self._zhaotu_alive()
+        suwan_status = self._get_world_flag("suwan_status") or self._flag(
+            story, "suwan_status", "alive"
+        )
+        actor_ids_by_loc = {
+            "home": ["npc_suwan"]
+            + (["npc_zhaotu", "npc_zhaoda", "npc_zhaoer"] if alive_zhaotu else []),
+            "village_entrance": ["npc_shibo"],
+            "butcher_shop": (
+                ["npc_zhaotu", "npc_zhaoda", "npc_zhaoer"] if alive_zhaotu else []
+            ),
+        }
+        if suwan_status != "alive" and "npc_suwan" in actor_ids_by_loc["home"]:
+            actor_ids_by_loc["home"].remove("npc_suwan")
+        return list(actor_ids_by_loc.get(story.get("location", "home"), []))
+
+    def _act_probe_npc_items(self, player_id, story, config, params, seed):
+        from app.modules.xiuxian.services.inspect_service import BODY_SLOTS
+
+        target = str(params.get("target_npc_id") or params.get("npc_id") or "")
+        npc = self.repository.get_npc(target)
+        if npc is None:
+            raise ValueError("这里没有这个人。")
+        if npc.status != "alive":
+            raise ValueError("对方已经故去。")
+        if target not in self._present_npc_ids(story, config):
+            raise ValueError("对方不在这里。")
+
+        profile = getattr(npc, "profile", None) or {}
+        gender = str(profile.get("gender", "") or "")
+        pronoun = "她" if gender == "女" else "他" if gender == "男" else "对方"
+        known_facts = set(story.get("known_facts") or [])
+
+        loadout: dict = {}
+        for entry in load_npcs():
+            if entry.get("id") == target:
+                loadout = entry.get("loadout") or {}
+                break
+        items_by_id = {entry["id"]: entry for entry in load_items()}
+        dynamic_rows = self.repository.list_npc_items(target)
+        known_dynamic = self.repository.get_npc_item_knowledge(player_id, target)
+
+        text = ""
+        found = False
+        for slot_key, slot_label in BODY_SLOTS:
+            for static_item in loadout.get(slot_key) or []:
+                if static_item.get("tier", "open") != "concealed":
+                    continue
+                requires = str(static_item.get("requires", ""))
+                if requires in known_facts:
+                    continue
+                self._unlock_fact(story, requires)
+                known_facts.add(requires)
+                probe_line = str(static_item.get("probe_line", "") or "").strip()
+                if probe_line:
+                    text = probe_line
+                else:
+                    desc = str(static_item.get("desc", "") or "").strip()
+                    suffix = f"：{desc}" if desc else ""
+                    text = (
+                        f"你借机留意了{pronoun}的{slot_label}，"
+                        f"发现{static_item.get('name', '')}{suffix}。"
+                    )
+                found = True
+                break
+            if found:
+                break
+            for row in dynamic_rows:
+                if row.get("slot", "carry") != slot_key:
+                    continue
+                if not row.get("concealed"):
+                    continue
+                item_key = f"item:{row['id']}"
+                if row.get("giver_player_id") == player_id or item_key in known_dynamic:
+                    continue
+                meta = items_by_id.get(row["item_id"])
+                if meta is None:
+                    continue
+                self.repository.set_npc_item_known(player_id, target, item_key, "probe")
+                desc = str(meta.get("description", "") or "").strip()
+                suffix = f"：{desc}" if desc else ""
+                text = (
+                    f"你借着近身的机会留意了{pronoun}的{slot_label}，"
+                    f"发现{meta.get('name', '')}（×{int(row.get('quantity', 1))}）{suffix}。"
+                )
+                found = True
+                break
+            if found:
+                break
+
+        if found:
+            if target == "npc_suwan":
+                s = self._npc_data("npc_suwan")
+                s["suspicion"] = _clamp(int(s.get("suspicion", 20)) + 5)
+                self._save_npc_data("npc_suwan", s)
+        else:
+            text = f"你留意了一圈，{pronoun}身上再没有别的藏得住的物件。"
+        pressure = self._delay_pressure_locked(player_id, story, config)
+        return {
+            "rule_text": text,
+            "scene_text": pressure,
+            "state_changed": found or bool(pressure),
             "llm_narrate": False,
             "delay_acted": True,
         }
@@ -1563,6 +1673,14 @@ class StoryService:
         s["resolve"] = _clamp(int(s.get("resolve", 40)) + 10)
         self._save_npc_data("npc_suwan", s)
         self._remove_item(player_id, "item_poison_herb", 1)
+        self.repository.add_npc_item(
+            "npc_suwan",
+            "item_poison_herb",
+            quantity=1,
+            slot="carry",
+            concealed=True,
+            giver_player_id=player_id,
+        )
         self._emit("suwan_state", {"npc_id": "npc_suwan", "plan": "poison", "text": "苏晚把毒草收进袖袋，低声说知道该怎么用。"}, player_id=None)
         return {
             "rule_text": "你把毒草交给苏晚。她捻了捻草叶，眼神冷了下来：" + config["suwan"]["plan_lines"]["poison"],
@@ -1774,6 +1892,10 @@ class StoryService:
         roll = self._roll(seed, f"{player_id}:suwan_strike:{self._current_tick()}")
         if roll <= score:
             self._kill_zhaotu(player_id, story, "npc", "npc_suwan", "苏晚动手行刺")
+            if s.get("plan") == "poison":
+                self.repository.remove_npc_item(
+                    "npc_suwan", "item_poison_herb", quantity=1, slot="carry"
+                )
             s["resolve"] = _clamp(int(s.get("resolve", 40)) + 10)
             s["trust"] = _clamp(int(s.get("trust", 60)) + 10)
             s["plan"] = "none"
@@ -2214,17 +2336,9 @@ class StoryService:
 
         # 在场人物（按地点 + 存活状态）
         alive_zhaotu = self._zhaotu_alive()
-        suwan_status = self._get_world_flag("suwan_status") or self._flag(story, "suwan_status", "alive")
-        actor_ids_by_loc = {
-            "home": ["npc_suwan"] + (["npc_zhaotu", "npc_zhaoda", "npc_zhaoer"] if alive_zhaotu else []),
-            "village_entrance": ["npc_shibo"],
-            "butcher_shop": ([ "npc_zhaotu", "npc_zhaoda", "npc_zhaoer"] if alive_zhaotu else []),
-        }
-        if suwan_status != "alive" and "npc_suwan" in actor_ids_by_loc["home"]:
-            actor_ids_by_loc["home"].remove("npc_suwan")
         actors: list[NpcBriefDTO] = []
         observed = self.repository.list_observed_npc_ids(player_id)
-        for npc_id in actor_ids_by_loc.get(loc_id, []):
+        for npc_id in self._present_npc_ids(story, config):
             npc = self.repository.get_npc(npc_id)
             if npc is None:
                 continue

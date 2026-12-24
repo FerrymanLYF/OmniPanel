@@ -17,6 +17,28 @@
       "features": "脸色发白，眼眶通红，却把背挺得很直",
       "relation_to_player": "你是陈平的妻子；眼前的人就是你的丈夫陈平（原主身体，刚断气复生，言行可能反常，但你认得出他）"
     },
+    "loadout": {
+      "upper": [
+        { "key": "suwan_dress", "name": "素色布裙", "desc": "洗得发白，裙角沾着泥" }
+      ],
+      "lower": [
+        { "key": "suwan_trousers", "name": "旧布裤", "desc": "膝头打着补丁" }
+      ],
+      "shoes": [
+        { "key": "suwan_shoes", "name": "沾泥布鞋", "desc": "鞋面磨得起毛" }
+      ],
+      "hand": [],
+      "carry": [
+        {
+          "key": "suwan_blade_item",
+          "name": "剪药短刃",
+          "desc": "用旧布裹着的一截短刃，刃口磨得发亮",
+          "tier": "concealed",
+          "requires": "suwan_blade",
+          "probe_line": "你借着搀扶的动作碰了碰她袖口，里面有一截硬物轮廓……像是剪药的短刃。"
+        }
+      ]
+    },
     "hp": 40,
     "max_hp": 40,
     "attack": 2,
@@ -39,6 +61,30 @@
       "attire": "油渍皮围裙，敞怀短褂，右手常按在刀柄上",
       "features": "满脸横肉，说话时唾沫横飞，看人像在看案板上的肉",
       "relation_to_player": "陈平是你上门讨债的欠债人；你认得他的脸，不怕他赖账"
+    },
+    "loadout": {
+      "upper": [
+        { "key": "zhaotu_apron", "name": "油渍皮围裙", "desc": "油渍发亮，腰间勒得很紧" }
+      ],
+      "lower": [
+        { "key": "zhaotu_trousers", "name": "粗布裤", "desc": "裤脚塞进靴筒" }
+      ],
+      "shoes": [
+        { "key": "zhaotu_boots", "name": "沾泥皮靴", "desc": "靴头踢得发亮" }
+      ],
+      "hand": [
+        { "key": "zhaotu_knife", "name": "杀猪刀", "desc": "刀身厚重，刀柄常被右手按着" }
+      ],
+      "carry": [
+        {
+          "key": "zhaotu_money_pouch_item",
+          "name": "鼓囊囊的钱袋",
+          "desc": "围裙内袋里沉甸甸的一只钱袋",
+          "tier": "concealed",
+          "requires": "zhaotu_money_pouch",
+          "probe_line": "你趁他不备瞥见他围裙内袋鼓着，像塞了只沉甸甸的钱袋。"
+        }
+      ]
     },
     "hp": 140,
     "max_hp": 140,
@@ -63,6 +109,21 @@
       "features": "肩背宽厚，嗓门洪亮，站着时腰板挺得笔直",
       "relation_to_player": "陈平是你看着长大的村里后生，不算亲近但知根知底"
     },
+    "loadout": {
+      "upper": [
+        { "key": "shibo_jacket", "name": "深褐短打", "desc": "袖口卷到手肘，布料磨得发亮" }
+      ],
+      "lower": [
+        { "key": "shibo_trousers", "name": "粗布长裤", "desc": "膝头有补丁" }
+      ],
+      "shoes": [
+        { "key": "shibo_straw_shoes", "name": "旧草鞋", "desc": "沾着村口黄土" }
+      ],
+      "hand": [
+        { "key": "shibo_firewood_knife", "name": "旧柴刀", "desc": "刀口卷了又磨，刀柄被手汗浸得发黑" }
+      ],
+      "carry": []
+    },
     "hp": 90,
     "max_hp": 90,
     "attack": 10,
@@ -86,6 +147,21 @@
       "features": "眼神游移，说话前先看赵屠脸色",
       "relation_to_player": "陈平是赵屠要收拾的欠债人，你跟着赵屠来堵门"
     },
+    "loadout": {
+      "upper": [
+        { "key": "zhaoda_jacket", "name": "灰布短褂", "desc": "洗得发灰，肩头磨薄了" }
+      ],
+      "lower": [
+        { "key": "zhaoda_trousers", "name": "粗布裤", "desc": "裤腿沾着泥点" }
+      ],
+      "shoes": [
+        { "key": "zhaoda_shoes", "name": "破布鞋", "desc": "鞋头开了口" }
+      ],
+      "hand": [
+        { "key": "zhaoda_stick", "name": "短木棍", "desc": "握得油光发亮，随手掂着" }
+      ],
+      "carry": []
+    },
     "hp": 50,
     "max_hp": 50,
     "attack": 6,
@@ -108,6 +184,21 @@
       "attire": "半旧短打，袖口挽得老高",
       "features": "尖嘴猴腮，总爱抢着搭腔",
       "relation_to_player": "陈平是赵屠要收拾的欠债人，你跟着赵屠来堵门"
+    },
+    "loadout": {
+      "upper": [
+        { "key": "zhaoer_jacket", "name": "灰布短褂", "desc": "半旧，袖口挽得老高" }
+      ],
+      "lower": [
+        { "key": "zhaoer_trousers", "name": "粗布裤", "desc": "裤脚拖在地上" }
+      ],
+      "shoes": [
+        { "key": "zhaoer_shoes", "name": "破布鞋", "desc": "鞋底磨得只剩薄薄一层" }
+      ],
+      "hand": [
+        { "key": "zhaoer_rope", "name": "麻绳", "desc": "盘成一团，像是用来捆人的" }
+      ],
+      "carry": []
     },
     "hp": 45,
     "max_hp": 45,

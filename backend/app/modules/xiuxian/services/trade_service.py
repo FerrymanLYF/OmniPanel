@@ -201,6 +201,14 @@ class TradeService:
                 player_id=player.id, item_id=item.id, quantity=remaining
             )
         )
+        self.repository.add_npc_item(
+            npc_id,
+            item.id,
+            quantity=quantity,
+            slot="carry",
+            concealed=True,
+            giver_player_id=player.id,
+        )
         relation = self.relation_service.apply_delta(
             player.id, npc_id, GIFT_RELATION_DELTA
         )

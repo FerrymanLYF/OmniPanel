@@ -36,7 +36,8 @@
     { "key": "hidden_savings", "label": "屋里藏着一小袋碎银", "sources": ["search_house:trunk", "soul_echo"] },
     { "key": "zhaotu_rib_wound", "label": "赵屠左肋似乎有旧伤", "sources": ["recall_soul_memory", "soul_echo"] },
     { "key": "suwan_blade", "label": "苏晚袖口像是藏着硬物", "sources": ["probe_suwan_sleeve", "soul_echo"] },
-    { "key": "shibo_debt", "label": "石伯欠陈平父亲一条命", "sources": ["show_memory:npc_shibo", "soul_echo"] }
+    { "key": "shibo_debt", "label": "石伯欠陈平父亲一条命", "sources": ["show_memory:npc_shibo", "soul_echo"] },
+    { "key": "zhaotu_money_pouch", "label": "赵屠围裙下藏着鼓囊囊的钱袋", "sources": ["probe_npc_items"] }
   ],
   "zhaotu": {
     "initial": {

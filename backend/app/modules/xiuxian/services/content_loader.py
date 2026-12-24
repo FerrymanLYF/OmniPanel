@@ -228,7 +228,64 @@ def load_npcs() -> list[dict]:
                 raise ContentConfigError(
                     f"内容配置 npcs.json {npc_id} 的 profile 应为字符串字典"
                 )
+        if "loadout" in entry:
+            _validate_npc_loadout(entry["loadout"], npc_id)
     return entries
+
+
+NPC_LOADOUT_SLOTS = {"upper", "lower", "shoes", "hand", "carry"}
+
+
+def _validate_npc_loadout(loadout: Any, npc_id: str) -> None:
+    """校验 NPC 身上物品配置：五槽位、条目字段、隐藏物 requires 必须指向已定义事实。"""
+    if not isinstance(loadout, dict):
+        raise ContentConfigError(f"内容配置 npcs.json {npc_id} 的 loadout 应为对象")
+    unknown_slots = set(loadout) - NPC_LOADOUT_SLOTS
+    if unknown_slots:
+        raise ContentConfigError(
+            f"内容配置 npcs.json {npc_id} 的 loadout 含未知槽位：{sorted(unknown_slots)}"
+        )
+    fact_keys: set[str] | None = None
+    seen_item_keys: set[str] = set()
+    for slot, entries in loadout.items():
+        if not isinstance(entries, list):
+            raise ContentConfigError(
+                f"内容配置 npcs.json {npc_id} 的 loadout.{slot} 应为数组"
+            )
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict):
+                raise ContentConfigError(
+                    f"内容配置 npcs.json {npc_id} 的 loadout.{slot} 第 {index} 项应为对象"
+                )
+            item_key = _require_str(item, "key", f"npcs.json {npc_id}.{slot}", index)
+            _require_str(item, "name", f"npcs.json {npc_id}.{slot}", index)
+            if item_key in seen_item_keys:
+                raise ContentConfigError(
+                    f"内容配置 npcs.json {npc_id} 的 loadout 物品 key 重复：{item_key}"
+                )
+            seen_item_keys.add(item_key)
+            tier = item.get("tier", "open")
+            if tier not in ("open", "concealed"):
+                raise ContentConfigError(
+                    f"内容配置 npcs.json {npc_id} 的 loadout.{slot}.{item_key} tier 仅支持 open/concealed"
+                )
+            if tier == "concealed":
+                requires = item.get("requires")
+                if not isinstance(requires, str) or not requires.strip():
+                    raise ContentConfigError(
+                        f"内容配置 npcs.json {npc_id} 的隐藏物 {item_key} 缺少 requires"
+                    )
+                if fact_keys is None:
+                    fact_keys = {fact["key"] for fact in load_story()["facts"]}
+                if requires not in fact_keys:
+                    raise ContentConfigError(
+                        f"内容配置 npcs.json {npc_id} 的隐藏物 {item_key} 引用了未定义事实：{requires}"
+                    )
+            for field in ("desc", "probe_line"):
+                if field in item and not isinstance(item[field], str):
+                    raise ContentConfigError(
+                        f"内容配置 npcs.json {npc_id} 的 loadout.{slot}.{item_key} 的 {field} 应为字符串"
+                    )
 
 
 def load_player() -> dict:

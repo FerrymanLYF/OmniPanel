@@ -140,6 +140,24 @@ CREATE TABLE IF NOT EXISTS player_ego (
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS npc_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    npc_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    slot TEXT NOT NULL DEFAULT 'carry',
+    concealed INTEGER NOT NULL DEFAULT 1,
+    giver_player_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS npc_item_knowledge (
+    player_id TEXT NOT NULL,
+    npc_id TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, npc_id, item_key)
+);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -315,6 +333,23 @@ class XiuxianRepository(Protocol):
     def list_story_npcs(self) -> dict[str, dict]: ...
     def get_player_ego(self, player_id: str) -> dict | None: ...
     def save_player_ego(self, player_id: str, data: dict) -> None: ...
+    def list_npc_items(self, npc_id: str) -> list[dict]: ...
+    def add_npc_item(
+        self,
+        npc_id: str,
+        item_id: str,
+        quantity: int = 1,
+        slot: str = "carry",
+        concealed: bool = True,
+        giver_player_id: str = "",
+    ) -> int: ...
+    def remove_npc_item(
+        self, npc_id: str, item_id: str, quantity: int = 1, slot: str = "carry"
+    ) -> bool: ...
+    def set_npc_item_known(
+        self, player_id: str, npc_id: str, item_key: str, source: str = "probe"
+    ) -> None: ...
+    def get_npc_item_knowledge(self, player_id: str, npc_id: str) -> set[str]: ...
     def delete_npc_cascade(self, npc_id: str) -> None: ...
     def add_event(self, event: WorldEvent) -> WorldEvent: ...
     def get_idempotent(self, key: str) -> dict | None: ...
@@ -925,6 +960,114 @@ class SqliteXiuxianRepository:
                     now,
                 ),
             )
+
+    def list_npc_items(self, npc_id: str) -> list[dict]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT * FROM npc_items WHERE npc_id = ? ORDER BY id ASC", (npc_id,)
+            ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "npc_id": row["npc_id"],
+                "item_id": row["item_id"],
+                "quantity": int(row["quantity"]),
+                "slot": row["slot"],
+                "concealed": bool(row["concealed"]),
+                "giver_player_id": row["giver_player_id"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def add_npc_item(
+        self,
+        npc_id: str,
+        item_id: str,
+        quantity: int = 1,
+        slot: str = "carry",
+        concealed: bool = True,
+        giver_player_id: str = "",
+    ) -> int:
+        if not item_id or quantity <= 0:
+            return 0
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT id FROM npc_items
+                WHERE npc_id = ? AND item_id = ? AND slot = ?
+                  AND concealed = ? AND giver_player_id = ?
+                """,
+                (npc_id, item_id, slot, 1 if concealed else 0, giver_player_id),
+            ).fetchone()
+            if row is not None:
+                connection.execute(
+                    "UPDATE npc_items SET quantity = quantity + ? WHERE id = ?",
+                    (quantity, int(row["id"])),
+                )
+                return int(row["id"])
+            cursor = connection.execute(
+                """
+                INSERT INTO npc_items
+                    (npc_id, item_id, quantity, slot, concealed, giver_player_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    npc_id,
+                    item_id,
+                    quantity,
+                    slot,
+                    1 if concealed else 0,
+                    giver_player_id,
+                    _now(),
+                ),
+            )
+            return int(cursor.lastrowid or 0)
+
+    def remove_npc_item(
+        self, npc_id: str, item_id: str, quantity: int = 1, slot: str = "carry"
+    ) -> bool:
+        with self._cursor() as connection:
+            row = connection.execute(
+                """
+                SELECT id, quantity FROM npc_items
+                WHERE npc_id = ? AND item_id = ? AND slot = ?
+                ORDER BY id ASC LIMIT 1
+                """,
+                (npc_id, item_id, slot),
+            ).fetchone()
+            if row is None or quantity <= 0:
+                return False
+            remaining = int(row["quantity"]) - quantity
+            if remaining <= 0:
+                connection.execute("DELETE FROM npc_items WHERE id = ?", (row["id"],))
+            else:
+                connection.execute(
+                    "UPDATE npc_items SET quantity = ? WHERE id = ?",
+                    (remaining, row["id"]),
+                )
+            return True
+
+    def set_npc_item_known(
+        self, player_id: str, npc_id: str, item_key: str, source: str = "probe"
+    ) -> None:
+        with self._cursor() as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO npc_item_knowledge
+                    (player_id, npc_id, item_key, source, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (player_id, npc_id, item_key, source, _now()),
+            )
+
+    def get_npc_item_knowledge(self, player_id: str, npc_id: str) -> set[str]:
+        with self._cursor() as connection:
+            rows = connection.execute(
+                "SELECT item_key FROM npc_item_knowledge WHERE player_id = ? AND npc_id = ?",
+                (player_id, npc_id),
+            ).fetchall()
+        return {row["item_key"] for row in rows}
 
     def get_story_npc(self, npc_id: str) -> dict | None:
         with self._cursor() as connection:
@@ -1615,6 +1758,8 @@ class SqliteXiuxianRepository:
             "story_players",
             "story_npcs",
             "player_ego",
+            "npc_items",
+            "npc_item_knowledge",
             "idempotency_keys",
             "items",
             "inventory",
