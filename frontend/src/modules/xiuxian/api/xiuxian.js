@@ -78,6 +78,19 @@ export function ackOpening(playerId) {
   return post('/story/opening/ack', { player_id: playerId })
 }
 
+/** 原我（灵魂）档案与建卡选项 */
+export function getEgo(playerId) {
+  return request(`/ego/${encodeURIComponent(playerId)}`)
+}
+
+/** 保存原我档案（首次建卡或跳过用默认原我） */
+export function saveEgo(playerId, payload) {
+  return request(`/ego/${encodeURIComponent(playerId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
 /** 重置新手村世界：清空全部存档并回到陈平开局（需二次确认） */
 export function resetWorld(confirm = true) {
   return post('/world/reset', { confirm })

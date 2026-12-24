@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ackOpening,
   breakthrough,
+  getEgo,
   getEvents,
   getPanel,
   getPlayer,
@@ -11,6 +12,7 @@ import {
   getStory,
   inspectNpc,
   resetWorld,
+  saveEgo,
   storyAction,
   talkToNpc,
 } from '../api/xiuxian'
@@ -29,6 +31,7 @@ import {
 } from '../utils/sceneLayout'
 import { resolveSceneInput } from '../utils/sceneTargeting'
 import SceneComposer from '../components/scene/SceneComposer.vue'
+import SceneEgoSetup from '../components/scene/SceneEgoSetup.vue'
 import SceneHud from '../components/scene/SceneHud.vue'
 import SceneNpcRail from '../components/scene/SceneNpcRail.vue'
 import SceneTimeline from '../components/scene/SceneTimeline.vue'
@@ -50,6 +53,9 @@ const player = ref(null)
 const panel = ref(null)
 const ready = ref(null)
 const storyView = ref(null)
+const egoView = ref(null)
+const egoBusy = ref('')
+const egoNotice = ref('')
 
 const story = ref([])
 const offlineSummary = ref([])
@@ -112,6 +118,13 @@ const selectedTargetDetail = computed(() =>
   selectedTarget.value ? observedDetails.value[selectedTarget.value.id] || null : null,
 )
 const pending = computed(() => Boolean(actionBusy.value))
+const showEgoSetup = computed(
+  () =>
+    loaded.value &&
+    Boolean(playerId.value) &&
+    egoView.value !== null &&
+    !egoView.value.profile,
+)
 const headline = computed(() => sceneHeadline(storyView.value))
 const pressureLabel = computed(() => scenePressureLabel(storyView.value))
 const ambientHint = computed(() => sceneAmbientHint(storyView.value))
@@ -236,6 +249,9 @@ function resetStoryState() {
   talkAttempt = null
   stateRefreshNeeded = false
   localEntrySeq = 0
+  egoView.value = null
+  egoNotice.value = ''
+  egoBusy.value = ''
 }
 
 function appendOfflineSummary(view) {
@@ -391,12 +407,13 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
     loaded.value = false
   }
 
-  const [playerRes, panelRes, readyRes, storyRes, eventsRes] = await Promise.allSettled([
+  const [playerRes, panelRes, readyRes, storyRes, eventsRes, egoRes] = await Promise.allSettled([
     getPlayer(pid),
     getPanel(pid),
     getReady(),
     getStory(pid),
     fetchEventsSince(0, pid),
+    getEgo(pid),
   ])
   if (gen !== loadGeneration || pid !== playerId.value) return false
   if (playerRes.status !== 'fulfilled') throw playerRes.reason
@@ -407,6 +424,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   panel.value = panelRes.value
   ready.value = readyRes.status === 'fulfilled' ? readyRes.value : null
   storyView.value = storyRes.value
+  egoView.value = egoRes.status === 'fulfilled' ? egoRes.value : null
   syncError.value =
     eventsRes.status === 'rejected'
       ? `最近场景事件读取失败，将自动重试：${describeError(eventsRes.reason)}`
@@ -440,7 +458,7 @@ async function loadCurrentScene(gen, { reset = false } = {}) {
   error.value = ''
   await nextTick()
   timelineRef.value?.reset?.()
-  ensureOpeningAck(pid, storyView.value)
+  if (!showEgoSetup.value) ensureOpeningAck(pid, storyView.value)
   return true
 }
 
@@ -539,6 +557,7 @@ function canPoll() {
     loaded.value &&
     Boolean(playerId.value) &&
     !error.value &&
+    !showEgoSetup.value &&
     document.visibilityState !== 'hidden'
   )
 }
@@ -902,6 +921,28 @@ async function runStoryAction(payload) {
   }
 }
 
+async function runSaveEgo(payload, { skip = false } = {}) {
+  if (pending.value || egoBusy.value) return
+  const pid = playerId.value
+  if (!pid) return
+  egoBusy.value = 'save'
+  egoNotice.value = ''
+  clearNotice()
+  stopPolling()
+  try {
+    const body = skip ? { skip: true } : payload || {}
+    const view = await saveEgo(pid, body)
+    if (pid !== playerId.value) return
+    if (view) egoView.value = view
+    await reloadCurrentPlayer()
+  } catch (err) {
+    if (pid === playerId.value) egoNotice.value = describeError(err)
+  } finally {
+    if (egoBusy.value === 'save') egoBusy.value = ''
+    if (pid === playerId.value && props.active && loaded.value && !showEgoSetup.value) startPolling()
+  }
+}
+
 async function runResetWorld() {
   if (pending.value) return
   const pid = playerId.value
@@ -1120,42 +1161,53 @@ onBeforeUnmount(() => {
           <button type="button" :disabled="syncing || pending" @click="syncNow()">重试同步</button>
         </div>
 
-        <div v-if="offlineSummary.length" class="scene-offline-banner" role="status">
-          <b>你不在的这段时间</b>
-          <ul class="scene-offline-list">
-            <li v-for="(line, index) in offlineSummary" :key="index">{{ line }}</li>
-          </ul>
-        </div>
-
-        <div v-if="storyView?.ending" class="scene-ending-banner" role="status">
-          <b>结局 · {{ storyView.ending.title }}</b>
-          <span>{{ storyView.ending.summary }}</span>
-        </div>
-
-        <div v-if="storyView?.combat" class="scene-combat-bar" role="status">
-          <span class="scene-combat-name">交手：{{ storyView.combat.npc_name }}</span>
-          <span>你 {{ storyView.combat.player_hp }} / {{ storyView.combat.player_max_hp }}</span>
-          <span>
-            对方 {{ storyView.combat.npc_hp }} / {{ storyView.combat.npc_max_hp }}
-          </span>
-        </div>
-
-        <SceneTimeline ref="timelineRef" :entries="story" />
-
-        <SceneComposer
-          :npcs="npcs"
-          :selected-target-id="selectedTargetId"
-          :selected-target="selectedTarget"
-          :model-value="draft"
-          :busy="actionBusy"
-          :notice="notice"
-          :notice-tone="noticeTone"
-          :combat="storyView?.combat || null"
-          @update:model-value="onDraftUpdate"
-          @send="sendTalk"
-          @look-npc="inspectSelected"
-          @story-action="runStoryAction"
+        <SceneEgoSetup
+          v-if="showEgoSetup"
+          :options="egoView?.options || {}"
+          :busy="Boolean(egoBusy)"
+          :notice="egoNotice"
+          @submit="runSaveEgo($event, { skip: false })"
+          @skip="runSaveEgo({}, { skip: true })"
         />
+
+        <template v-else>
+          <div v-if="offlineSummary.length" class="scene-offline-banner" role="status">
+            <b>你不在的这段时间</b>
+            <ul class="scene-offline-list">
+              <li v-for="(line, index) in offlineSummary" :key="index">{{ line }}</li>
+            </ul>
+          </div>
+
+          <div v-if="storyView?.ending" class="scene-ending-banner" role="status">
+            <b>结局 · {{ storyView.ending.title }}</b>
+            <span>{{ storyView.ending.summary }}</span>
+          </div>
+
+          <div v-if="storyView?.combat" class="scene-combat-bar" role="status">
+            <span class="scene-combat-name">交手：{{ storyView.combat.npc_name }}</span>
+            <span>你 {{ storyView.combat.player_hp }} / {{ storyView.combat.player_max_hp }}</span>
+            <span>
+              对方 {{ storyView.combat.npc_hp }} / {{ storyView.combat.npc_max_hp }}
+            </span>
+          </div>
+
+          <SceneTimeline ref="timelineRef" :entries="story" />
+
+          <SceneComposer
+            :npcs="npcs"
+            :selected-target-id="selectedTargetId"
+            :selected-target="selectedTarget"
+            :model-value="draft"
+            :busy="actionBusy"
+            :notice="notice"
+            :notice-tone="noticeTone"
+            :combat="storyView?.combat || null"
+            @update:model-value="onDraftUpdate"
+            @send="sendTalk"
+            @look-npc="inspectSelected"
+            @story-action="runStoryAction"
+          />
+        </template>
       </section>
 
       <button
@@ -1187,6 +1239,7 @@ onBeforeUnmount(() => {
           :player="player"
           :panel="panel"
           :story-view="storyView"
+          :ego-profile="egoView?.profile || null"
           :npcs="npcs"
           :players="players"
           :player-id="playerId"

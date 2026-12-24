@@ -136,8 +136,9 @@ export function buildStoryOpeningEntries(storyView) {
     .map((beat, index) => {
       const text = asText(beat?.text)
       if (!text) return null
+      const isEgo = beat.kind === 'ego'
       const kind =
-        beat.kind === 'speaker' ? 'npc' : beat.kind === 'memory' ? 'memory' : 'scene'
+        beat.kind === 'speaker' ? 'npc' : beat.kind === 'memory' || isEgo ? 'memory' : 'scene'
       const speaker = asText(beat.speaker)
       return {
         id: `opening-${beat.id || index}`,
@@ -145,6 +146,7 @@ export function buildStoryOpeningEntries(storyView) {
         text,
         ...(speaker ? { speaker } : {}),
         ...(kind === 'npc' && speaker === '赵屠' ? { variant: 'zhao' } : {}),
+        ...(isEgo ? { variant: 'ego' } : {}),
       }
     })
     .filter(Boolean)

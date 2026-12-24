@@ -5,6 +5,7 @@ const props = defineProps({
   player: { type: Object, default: null },
   panel: { type: Object, default: null },
   storyView: { type: Object, default: null },
+  egoProfile: { type: Object, default: null },
   npcs: { type: Array, default: () => [] },
   players: { type: Array, default: () => [] },
   playerId: { type: String, default: '' },
@@ -73,6 +74,11 @@ const conditions = computed(() => {
 const playerName = computed(() => props.player?.name || props.panel?.name || '修士')
 const realm = computed(() => props.player?.realm || props.panel?.realm || '境界未知')
 
+const egoEntryLabel = computed(() => {
+  const mode = props.egoProfile?.entry_mode || 'soul_possess'
+  return mode === 'body_arrive' ? '身穿新角色' : '魂穿陈平'
+})
+
 const drawerRows = computed(() => {
   const player = props.player
   const panel = props.panel
@@ -134,6 +140,21 @@ const drawerRows = computed(() => {
             <h2 class="scene-char-name">{{ playerName }}</h2>
             <p class="scene-char-realm">{{ realm }}</p>
           </div>
+        </div>
+
+        <div v-if="egoProfile" class="scene-char-ego" aria-label="原我档案">
+          <p class="scene-char-ego-title">原我档案</p>
+          <p class="scene-char-ego-line">
+            <span class="scene-char-ego-tag">身</span>
+            {{ playerName }} · {{ realm }}
+          </p>
+          <p class="scene-char-ego-line">
+            <span class="scene-char-ego-tag is-soul">魂</span>
+            {{ egoProfile.ego_name }} · {{ egoProfile.past_life }}
+          </p>
+          <p class="scene-char-ego-meta">
+            性格 {{ egoProfile.personality }} · 金手指 {{ egoProfile.golden_finger }} · {{ egoEntryLabel }}
+          </p>
         </div>
 
         <div class="scene-vital">
